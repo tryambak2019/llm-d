@@ -6,7 +6,7 @@ metadata:
   labels:
     workload: agentic-lifecycle-poc
 spec:
-  replicas: 2
+  replicas: ${POC_WORKER_REPLICAS}
   workerImage: ${SUBSTRATE_WORKER_IMAGE}
   sandboxClasses:
     - name: gvisor

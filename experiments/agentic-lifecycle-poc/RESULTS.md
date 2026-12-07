@@ -1,4 +1,4 @@
-# One-actor validation record
+# Agent lifecycle PoC validation record
 
 Date: 2026-12-06 (America/Toronto)
 
@@ -55,15 +55,70 @@ without suspension. It also stored one completion after two notifications.
 This establishes that both experiment arms execute, but it is not yet a valid
 actor-worker-seconds comparison.
 
-## Evidence still required
-
-- Derive actor running intervals from Substrate lifecycle telemetry rather
-  than controller wall time.
-- Repeat enough times to report p50 and p95 wake latency.
-- Run otherwise identical 5-actor and 20-actor arms.
-- Record lost results, notification attempts, duplicate deliveries, and unique
-  completed turns in one generated summary.
-- Keep TTFT, token throughput, cache, HBM, and GPU metrics out of the report.
-
 After the runs, `agent-1` was explicitly returned to
 `ACTOR_STATE_SUSPENDED`. The cluster was left running for repeatability.
+
+## Repeated five-actor paired comparison
+
+The follow-up run used a versioned actor template and image so the one-actor
+evidence above remained intact:
+
+- Actor template: `agentic-lifecycle-poc-v2`
+- Actor image:
+  `localhost:5001/agentic-lifecycle-poc@sha256:098875dd66565567d44a755ce57e959a1b9eca7a48bfa4c42509662fc277ed70`
+- Actors: `trial-agent-1` through `trial-agent-5`
+- Dedicated ready workers: 5
+- Mock completion delay: 2 seconds
+- Paired repetitions: 3; arm order alternated
+- Completed turns: 30 of 30, each applied once
+
+Each trial began and ended with all five actors synchronously suspended. The
+parser read committed `ate.actor.state_changed` JSON records from both current
+Substrate API-server replicas. It defines actor-worker residency as the time
+from a `running` transition to the next non-running transition. Time in
+`resuming` and `suspending` is reported separately rather than folded into
+running time. A trial is invalid if an actor lacks lifecycle records, never
+reaches running, or does not end suspended. All six trials were valid.
+
+| Repetition | Policy | Application latency (s) | Actor-worker residency (s, sum over 5 actors) | Lifecycle overhead (s, sum over 5 actors) |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Completion-wake | 2.608 | 2.134 | 6.512 |
+| 1 | Always-on | 2.314 | 11.209 | 2.818 |
+| 2 | Completion-wake | 2.491 | 1.666 | 5.920 |
+| 2 | Always-on | 2.352 | 11.412 | 3.540 |
+| 3 | Completion-wake | 2.415 | 1.465 | 4.952 |
+| 3 | Always-on | 2.289 | 11.129 | 2.601 |
+| Mean | Completion-wake | 2.505 | 1.755 | 5.794 |
+| Mean | Always-on | 2.318 | 11.250 | 2.986 |
+
+In this synthetic wait-bound workload, completion-wake reduced observed
+running-state residency by 84.4% and added 0.186 seconds to mean application
+latency. It also increased aggregate resume/suspend transition time because it
+performs an extra suspend/resume cycle. With only three paired repetitions,
+these are descriptive observations, not stable percentiles or statistical
+estimates.
+
+Generated evidence is under `artifacts/five-actor/`:
+
+- `substrate-lifecycle.jsonl`: unmodified API-server log records used as input
+- `trial-manifest.json`: trial boundaries, order, turns, and assumptions
+- `comparison.json` and `comparison.csv`: parsed per-trial and per-actor data
+- `actor-worker-seconds.svg`: running-residency comparison with labeled axes
+- `application-latency.svg`: end-to-end latency comparison with labeled axes
+
+This comparison establishes that completion-driven suspension removes actor
+running residency during a deterministic wait and quantifies its local
+lifecycle/latency tradeoff. It does not establish GPU, HBM, KV-cache,
+throughput, TTFT, production cost, or real llm-d inference effects.
+
+## Remaining evidence before broader claims
+
+- Increase paired repetitions before reporting p50/p95 or confidence bounds.
+- Repeat at 20 actors to expose scheduler and worker-pool contention.
+- Add explicit notification-attempt and duplicate-delivery totals to the
+  generated aggregate report (the current repeated run checks application
+  completion count but does not inject duplicates).
+- Replace the deterministic broker with llm-d-async only after the lifecycle
+  mechanism and measurement contract are accepted.
+- Keep TTFT, token throughput, cache, HBM, and GPU claims out until a real
+  accelerator-backed inference arm exists.

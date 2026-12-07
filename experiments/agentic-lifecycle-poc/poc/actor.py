@@ -44,9 +44,10 @@ class ActorService:
 
     def submit_turn(self, body: dict[str, Any]) -> dict[str, Any]:
         turn_id = str(body.get("turn_id", ""))
+        actor_name = str(body.get("actor_name", self._actor_name))
         delay_ms = int(body.get("delay_ms", 0))
-        if not turn_id or delay_ms < 0:
-            raise ValueError("turn_id and non-negative delay_ms are required")
+        if not turn_id or not actor_name or delay_ms < 0:
+            raise ValueError("turn_id, actor_name, and non-negative delay_ms are required")
         with self._lock:
             existing = self._connection.execute(
                 "SELECT * FROM turns WHERE turn_id=?", (turn_id,)
@@ -57,7 +58,7 @@ class ActorService:
             "POST",
             f"{self._broker_url}/v1/requests",
             {
-                "actor": {"atespace": self._atespace, "name": self._actor_name},
+                "actor": {"atespace": self._atespace, "name": actor_name},
                 "turn_id": turn_id,
                 "delay_ms": delay_ms,
                 "payload": body.get("payload"),
@@ -78,7 +79,7 @@ class ActorService:
             generation=accepted["generation"],
             turn_id=turn_id,
             actor_atespace=self._atespace,
-            actor_name=self._actor_name,
+            actor_name=actor_name,
         )
         return self._public(row)
 

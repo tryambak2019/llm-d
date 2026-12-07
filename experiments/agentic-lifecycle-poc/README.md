@@ -63,8 +63,35 @@ PYTHONPATH=. python3 -m poc.controller \
   --send-duplicate
 ```
 
-The files under `manifests/` deploy a dedicated two-worker gVisor pool, broker,
+The files under `manifests/` deploy a dedicated five-worker gVisor pool, broker,
 actor template, and per-actor egress policy. `scripts/deploy-poc.sh` builds and
 pushes the PoC image to the local kind registry and creates the resources. It
 requires `SUBSTRATE_WORKER_IMAGE` to be the digest-pinned gVisor worker image
 built by the matching Substrate checkout.
+
+## Repeated five-actor comparison
+
+`poc.experiment` runs paired completion-wake and always-on trials. It starts
+five authenticated actor proxies, alternates arm order between repetitions,
+and brackets every trial with synchronous suspension. The analysis parses
+Substrate's authoritative `ate.actor.state_changed` records from every current
+API-server replica. Actor-worker residency is the interval from a committed
+`running` transition to the next committed non-running transition. Resume and
+suspend transition time is reported separately as lifecycle overhead.
+
+```bash
+PYTHONPATH=. python3 -m poc.experiment \
+  --actors 5 \
+  --repetitions 3 \
+  --delay-ms 2000 \
+  --ate-cli /path/to/substrate/bin/kubectl-ate \
+  --output-dir artifacts/five-actor
+
+PYTHONPATH=. python3 -m poc.plot_results \
+  --comparison artifacts/five-actor/comparison.csv \
+  --output-dir artifacts/five-actor
+```
+
+The mock delay isolates lifecycle-policy behavior without requiring an LLM or
+GPU. These results must not be presented as inference throughput, GPU savings,
+or production cost measurements.

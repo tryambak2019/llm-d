@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
+<rect width="100%" height="100%" fill="white"/>
+<style>text{font-family:system-ui,-apple-system,sans-serif;fill:#172033}.grid{stroke:#d9dee8;stroke-width:1}.axis{stroke:#465166;stroke-width:1.5}.value{font-size:12px}.tick{font-size:13px}.label{font-size:15px}.title{font-size:20px;font-weight:650}.legend{font-size:14px}</style>
+<text class="title" x="450.0" y="32" text-anchor="middle">End-to-end completion latency by lifecycle policy</text>
+<text class="label" x="24" y="255.0" text-anchor="middle" transform="rotate(-90 24 255.0)">Application latency (seconds)</text>
+<text class="label" x="482.5" y="496" text-anchor="middle">Paired repetition</text>
+<line class="grid" x1="100" y1="435.00" x2="865" y2="435.00"/>
+<text class="tick" x="90" y="439.00" text-anchor="end">0.0</text>
+<line class="grid" x1="100" y1="363.00" x2="865" y2="363.00"/>
+<text class="tick" x="90" y="367.00" text-anchor="end">0.6</text>
+<line class="grid" x1="100" y1="291.00" x2="865" y2="291.00"/>
+<text class="tick" x="90" y="295.00" text-anchor="end">1.2</text>
+<line class="grid" x1="100" y1="219.00" x2="865" y2="219.00"/>
+<text class="tick" x="90" y="223.00" text-anchor="end">1.8</text>
+<line class="grid" x1="100" y1="147.00" x2="865" y2="147.00"/>
+<text class="tick" x="90" y="151.00" text-anchor="end">2.5</text>
+<line class="grid" x1="100" y1="75.00" x2="865" y2="75.00"/>
+<text class="tick" x="90" y="79.00" text-anchor="end">3.1</text>
+<line class="axis" x1="100" y1="75" x2="100" y2="435"/>
+<line class="axis" x1="100" y1="435" x2="865" y2="435"/>
+<text class="tick" x="227.50" y="460" text-anchor="middle">1</text>
+<rect x="156.10" y="129.92" width="71.40" height="305.08" fill="#2563eb" rx="2"/>
+<text class="value" x="191.80" y="122.92" text-anchor="middle">2.61</text>
+<rect x="227.50" y="164.33" width="71.40" height="270.67" fill="#f97316" rx="2"/>
+<text class="value" x="263.20" y="157.33" text-anchor="middle">2.31</text>
+<text class="tick" x="482.50" y="460" text-anchor="middle">2</text>
+<rect x="411.10" y="143.60" width="71.40" height="291.40" fill="#2563eb" rx="2"/>
+<text class="value" x="446.80" y="136.60" text-anchor="middle">2.49</text>
+<rect x="482.50" y="159.85" width="71.40" height="275.15" fill="#f97316" rx="2"/>
+<text class="value" x="518.20" y="152.85" text-anchor="middle">2.35</text>
+<text class="tick" x="737.50" y="460" text-anchor="middle">3</text>
+<rect x="666.10" y="152.49" width="71.40" height="282.51" fill="#2563eb" rx="2"/>
+<text class="value" x="701.80" y="145.49" text-anchor="middle">2.42</text>
+<rect x="737.50" y="167.24" width="71.40" height="267.76" fill="#f97316" rx="2"/>
+<text class="value" x="773.20" y="160.24" text-anchor="middle">2.29</text>
+<rect x="570" y="48" width="16" height="16" fill="#2563eb" rx="2"/>
+<text class="legend" x="593" y="61">Completion-wake</text>
+<rect x="735" y="48" width="16" height="16" fill="#f97316" rx="2"/>
+<text class="legend" x="758" y="61">Always-on</text>
+</svg>

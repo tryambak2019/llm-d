@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "trials": [
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 2.134291,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.226708,
+          "running_seconds": 0.43869,
+          "suspending_seconds": 1.018717,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.192947,
+          "running_seconds": 0.474656,
+          "suspending_seconds": 1.031249,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.223609,
+          "running_seconds": 0.448195,
+          "suspending_seconds": 1.032586,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.206827,
+          "running_seconds": 0.414683,
+          "suspending_seconds": 1.114096,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.300529,
+          "running_seconds": 0.358067,
+          "suspending_seconds": 1.16487,
+          "transition_count": 8
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:50:58.460198Z",
+      "application_latency_seconds": 2.60802,
+      "arm": "completion-wake",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:50:59.306759Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 6.512138,
+      "repetition": 1,
+      "started_at": "2026-12-07T02:50:55.852178Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "8f988b6e-03f1-4a6f-8b85-e184390c2a33",
+          "status": "pending",
+          "turn_id": "r1-completion-wake-trial-agent-1-c1e5cd9e-c3c4-4cca-84e6-fff776040bfa"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "ef792dcb-08b5-4ae9-b68e-5456e2a5cdfa",
+          "status": "pending",
+          "turn_id": "r1-completion-wake-trial-agent-2-3e8a8585-feee-4e6f-837c-9579780757ac"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "25537833-b55f-4422-afad-555069068552",
+          "status": "pending",
+          "turn_id": "r1-completion-wake-trial-agent-3-9f082836-487f-48c6-8e36-53a881d4d00c"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "0fe8d379-6217-4e79-989c-9199f75911f7",
+          "status": "pending",
+          "turn_id": "r1-completion-wake-trial-agent-4-e3fc6194-f664-4f37-9fa3-82d1df62371f"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "542dfc93-20e9-4d25-bf02-59697ed0b125",
+          "status": "pending",
+          "turn_id": "r1-completion-wake-trial-agent-5-e0f4f9e6-dade-475e-96c0-34e71fa9d6a8"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 11.209235,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.132574,
+          "running_seconds": 2.216423,
+          "suspending_seconds": 0.458568,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.081795,
+          "running_seconds": 2.276398,
+          "suspending_seconds": 0.467338,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.079652,
+          "running_seconds": 2.243683,
+          "suspending_seconds": 0.471701,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.085635,
+          "running_seconds": 2.250566,
+          "suspending_seconds": 0.452578,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.130757,
+          "running_seconds": 2.222165,
+          "suspending_seconds": 0.457575,
+          "transition_count": 4
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:51:01.692056Z",
+      "application_latency_seconds": 2.31382,
+      "arm": "always-on",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:51:02.333757Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 2.818173,
+      "repetition": 1,
+      "started_at": "2026-12-07T02:50:59.378236Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "3c45c100-1403-4a35-8b76-3aab216584be",
+          "status": "pending",
+          "turn_id": "r1-always-on-trial-agent-1-f7126722-8225-4dcf-a2b4-8bbc25073bac"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "4b57a60c-3851-4eb0-91f2-5039c210c72d",
+          "status": "pending",
+          "turn_id": "r1-always-on-trial-agent-2-7cb2280f-5b49-40ec-9380-36118719c21d"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "500ada6b-e2bb-45a0-9ce6-fe90ba618718",
+          "status": "pending",
+          "turn_id": "r1-always-on-trial-agent-3-1ad0d0ed-1065-4f5f-a6ce-79b97ac73c94"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "d8da806b-bace-4c05-95db-dae1f1838e0b",
+          "status": "pending",
+          "turn_id": "r1-always-on-trial-agent-4-66e6c6cc-a219-4776-b62c-0becebd5430f"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "64414365-5874-44e9-a5ea-a8a1a62a937a",
+          "status": "pending",
+          "turn_id": "r1-always-on-trial-agent-5-28dfea8e-ab40-40c0-9477-8087574879b9"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 11.412365,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.124789,
+          "running_seconds": 2.281206,
+          "suspending_seconds": 0.588202,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.119782,
+          "running_seconds": 2.282448,
+          "suspending_seconds": 0.582215,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.138886,
+          "running_seconds": 2.268994,
+          "suspending_seconds": 0.587419,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.149568,
+          "running_seconds": 2.253004,
+          "suspending_seconds": 0.590617,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.078179,
+          "running_seconds": 2.326713,
+          "suspending_seconds": 0.580559,
+          "transition_count": 4
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:51:04.756633Z",
+      "application_latency_seconds": 2.352114,
+      "arm": "always-on",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:51:05.535439Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 3.540216,
+      "repetition": 2,
+      "started_at": "2026-12-07T02:51:02.404519Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "d5d09ef0-59a2-4d21-b66c-46c1009f7399",
+          "status": "pending",
+          "turn_id": "r2-always-on-trial-agent-1-62377fa6-74db-4b8c-8a4d-d1ef7765b4d0"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "1fda0640-b536-4da9-979e-aab3d52f836c",
+          "status": "pending",
+          "turn_id": "r2-always-on-trial-agent-2-d07c901a-8cfc-4cef-a752-9c28bbec551d"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "558a3a42-788e-422d-adfc-a5af3abc4d03",
+          "status": "pending",
+          "turn_id": "r2-always-on-trial-agent-3-1ae7c279-99ef-4ec1-9165-c50f68bf6938"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "a6ba165d-8832-4f52-9613-0b73294b27df",
+          "status": "pending",
+          "turn_id": "r2-always-on-trial-agent-4-a8cc4aeb-20e9-476d-8e11-232a20afa600"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "0afccff9-4df4-4203-b7a3-89bf88656c2c",
+          "status": "pending",
+          "turn_id": "r2-always-on-trial-agent-5-aef57215-583e-4d4a-9cee-6c5c78208798"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 1.666119,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.159191,
+          "running_seconds": 0.397803,
+          "suspending_seconds": 0.915991,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.200448,
+          "running_seconds": 0.35321,
+          "suspending_seconds": 0.913762,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.261453,
+          "running_seconds": 0.296748,
+          "suspending_seconds": 0.939375,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.274871,
+          "running_seconds": 0.281733,
+          "suspending_seconds": 1.037533,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.225229,
+          "running_seconds": 0.336625,
+          "suspending_seconds": 0.99171,
+          "transition_count": 8
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:51:08.094234Z",
+      "application_latency_seconds": 2.491006,
+      "arm": "completion-wake",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:51:08.761765Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 5.919563,
+      "repetition": 2,
+      "started_at": "2026-12-07T02:51:05.603228Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "cf7881df-8af5-44d4-b879-aa89faaf436c",
+          "status": "pending",
+          "turn_id": "r2-completion-wake-trial-agent-1-ce50122a-34c4-4bc6-a77d-55565259414a"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "e0d71010-d0b4-4815-b094-c6f754c910b4",
+          "status": "pending",
+          "turn_id": "r2-completion-wake-trial-agent-2-7ec93206-33a8-49b1-9915-a69f55d08c39"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "32fc3414-9c6d-4fe7-b721-a786ea78eb15",
+          "status": "pending",
+          "turn_id": "r2-completion-wake-trial-agent-3-2a719c02-3269-425e-8125-a8bc4ac358ae"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "db1f10a9-c0c3-4142-aa6f-be8e107dc61e",
+          "status": "pending",
+          "turn_id": "r2-completion-wake-trial-agent-4-f55daf3e-c216-4b5c-a2c0-7f7cbc9775c9"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "f21a318c-0347-47be-9253-6d0fa9b1a7f0",
+          "status": "pending",
+          "turn_id": "r2-completion-wake-trial-agent-5-deba5604-dc3b-47bc-9f05-11830fed8841"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 1.465236,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.217908,
+          "running_seconds": 0.250505,
+          "suspending_seconds": 0.817429,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.151324,
+          "running_seconds": 0.323992,
+          "suspending_seconds": 0.818333,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.204991,
+          "running_seconds": 0.269667,
+          "suspending_seconds": 0.812622,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.170637,
+          "running_seconds": 0.300342,
+          "suspending_seconds": 0.806673,
+          "transition_count": 8
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.153385,
+          "running_seconds": 0.32073,
+          "suspending_seconds": 0.798454,
+          "transition_count": 8
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:51:11.252186Z",
+      "application_latency_seconds": 2.41507,
+      "arm": "completion-wake",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:51:11.799782Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 4.951756,
+      "repetition": 3,
+      "started_at": "2026-12-07T02:51:08.837116Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "83acb39e-3625-4de7-8a52-9a1ebe0ce29b",
+          "status": "pending",
+          "turn_id": "r3-completion-wake-trial-agent-1-bacc06e6-baf0-49cf-b063-32e480603d83"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "11859679-d821-40c3-873b-f7abbfe4d831",
+          "status": "pending",
+          "turn_id": "r3-completion-wake-trial-agent-2-cbefe81b-9e72-4f3b-895b-2ee0bc86a002"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "b8622127-df8a-4649-9994-b8549f582b4d",
+          "status": "pending",
+          "turn_id": "r3-completion-wake-trial-agent-3-7c289d56-c0ea-424f-b33f-b3f147c83f76"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "70bdcf4d-abd6-4701-a612-a38d570b2a5b",
+          "status": "pending",
+          "turn_id": "r3-completion-wake-trial-agent-4-95692198-20ae-470d-bb0e-4290f2415607"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "7c12640e-0c1d-41e5-b6a1-e76f20211042",
+          "status": "pending",
+          "turn_id": "r3-completion-wake-trial-agent-5-adcb9319-6996-4d2b-9302-1a9157e425b6"
+        }
+      ],
+      "valid": true
+    },
+    {
+      "actor_count": 5,
+      "actor_worker_seconds": 11.129431,
+      "actors": [
+        {
+          "actor_name": "trial-agent-1",
+          "resuming_seconds": 0.081949,
+          "running_seconds": 2.244995,
+          "suspending_seconds": 0.409918,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-2",
+          "resuming_seconds": 0.127549,
+          "running_seconds": 2.198194,
+          "suspending_seconds": 0.448929,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-3",
+          "resuming_seconds": 0.093742,
+          "running_seconds": 2.231262,
+          "suspending_seconds": 0.414477,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-4",
+          "resuming_seconds": 0.130364,
+          "running_seconds": 2.198924,
+          "suspending_seconds": 0.410557,
+          "transition_count": 4
+        },
+        {
+          "actor_name": "trial-agent-5",
+          "resuming_seconds": 0.071359,
+          "running_seconds": 2.256056,
+          "suspending_seconds": 0.411714,
+          "transition_count": 4
+        }
+      ],
+      "application_completed_at": "2026-12-07T02:51:14.157250Z",
+      "application_latency_seconds": 2.28892,
+      "arm": "always-on",
+      "delay_ms": 2000,
+      "ended_at": "2026-12-07T02:51:14.755703Z",
+      "errors": [],
+      "lifecycle_overhead_seconds": 2.600558,
+      "repetition": 3,
+      "started_at": "2026-12-07T02:51:11.868330Z",
+      "turns": [
+        {
+          "actor": "trial-agent-1",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "92db7431-e145-4a03-ac44-8e5459f2497b",
+          "status": "pending",
+          "turn_id": "r3-always-on-trial-agent-1-b43398c3-e3b6-42a4-a6f7-c96c179ce9a0"
+        },
+        {
+          "actor": "trial-agent-2",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "6a2812ac-69bd-4b23-a3f3-af517dfd9c93",
+          "status": "pending",
+          "turn_id": "r3-always-on-trial-agent-2-1ce4728c-07e8-43d9-8902-6610e9d250c2"
+        },
+        {
+          "actor": "trial-agent-3",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "620a7a58-7ca6-465e-a766-7052b9faa2f2",
+          "status": "pending",
+          "turn_id": "r3-always-on-trial-agent-3-bea4c9ac-fc98-4bd6-a2d6-d4df5f61445c"
+        },
+        {
+          "actor": "trial-agent-4",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "7b16222b-5b9b-4cfa-9bad-2dbe2ce7d5c7",
+          "status": "pending",
+          "turn_id": "r3-always-on-trial-agent-4-64dcd0bd-698c-4aad-8dbf-408d40fe6609"
+        },
+        {
+          "actor": "trial-agent-5",
+          "completion_count": 0,
+          "duplicate": false,
+          "generation": 1,
+          "request_id": "8df226cc-1991-4831-aca1-3bb3cf5f3e93",
+          "status": "pending",
+          "turn_id": "r3-always-on-trial-agent-5-444fa372-641c-482f-ae20-5dcf9949eb4f"
+        }
+      ],
+      "valid": true
+    }
+  ]
+}

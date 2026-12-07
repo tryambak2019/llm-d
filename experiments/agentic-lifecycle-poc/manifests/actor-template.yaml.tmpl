@@ -1,6 +1,6 @@
 metadata:
   atespace: ${POC_NAMESPACE}
-  name: agentic-lifecycle-poc
+  name: ${POC_TEMPLATE}
 workerSelector:
   matchLabels:
     workload: agentic-lifecycle-poc
@@ -15,7 +15,7 @@ containers:
       - --database=/data/actor.sqlite
       - --broker-url=http://mock-broker.${POC_NAMESPACE}.svc.cluster.local:8080
       - --atespace=${POC_NAMESPACE}
-      - --actor-name=agent-1
+      - --actor-name=controller-supplied
     wakeupProbe:
       httpGet:
         path: /readyz

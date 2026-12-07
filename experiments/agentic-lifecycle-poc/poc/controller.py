@@ -49,7 +49,12 @@ def main() -> None:
     _, submitted = request_json(
         "POST",
         f"{args.actor_url}/v1/turns",
-        {"turn_id": turn_id, "delay_ms": args.delay_ms, "payload": {"prompt": "mock"}},
+        {
+            "turn_id": turn_id,
+            "actor_name": args.actor_name,
+            "delay_ms": args.delay_ms,
+            "payload": {"prompt": "mock"},
+        },
     )
     request_id = submitted["request_id"]
     generation = submitted["generation"]

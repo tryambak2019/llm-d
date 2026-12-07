@@ -1,0 +1,7 @@
+repetition,arm,actor_count,delay_ms,application_latency_seconds,actor_worker_seconds,lifecycle_overhead_seconds,valid
+1,completion-wake,5,2000,2.60802,2.134291,6.512138,True
+1,always-on,5,2000,2.31382,11.209235,2.818173,True
+2,always-on,5,2000,2.352114,11.412365,3.540216,True
+2,completion-wake,5,2000,2.491006,1.666119,5.919563,True
+3,completion-wake,5,2000,2.41507,1.465236,4.951756,True
+3,always-on,5,2000,2.28892,11.129431,2.600558,True
