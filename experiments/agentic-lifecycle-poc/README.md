@@ -1,5 +1,8 @@
 # Agent lifecycle PoC
 
+For a one-page view of both measured plots and the headline interpretation,
+see [REVIEW.md](REVIEW.md).
+
 This experiment isolates completion-driven Agent Substrate lifecycle behavior
 without a model server or GPU. It does not measure llm-d inference performance.
 
