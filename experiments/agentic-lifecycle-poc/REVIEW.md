@@ -1,13 +1,13 @@
-# Five-actor lifecycle test
+# Lifecycle test with five actors
 
 - **Methods:** Always-on and Wake on completion
 - **Repetitions per method:** 3
 - **Actors per test:** 5
 - **Mock inference wait:** 2 seconds
 
-## Total actor running time
+## Total running time for all actors
 
-![Total actor running time for the two methods across three tests.](artifacts/five-actor/actor-worker-seconds.svg)
+![Total running time for all actors using each method across three tests.](artifacts/five-actor/actor-worker-seconds.svg)
 
 Each bar adds the running time of all five actors in that test.
 
