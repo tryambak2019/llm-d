@@ -97,7 +97,7 @@ latest_run_json() {
 
 print_run() {
   jq -r '
-    "run=\(.id) status=\(.status) conclusion=\(.conclusion // \"-\")\n" +
+    "run=\(.id) status=\(.status) conclusion=\(.conclusion // "-")\n" +
     "commit=\(.head_sha)\nurl=\(.html_url)"
   '
 }
