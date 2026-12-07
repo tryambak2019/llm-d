@@ -2,8 +2,8 @@
 <rect width="100%" height="100%" fill="white"/>
 <style>text{font-family:system-ui,-apple-system,sans-serif;fill:#172033}.grid{stroke:#d9dee8;stroke-width:1}.axis{stroke:#465166;stroke-width:1.5}.value{font-size:12px}.tick{font-size:13px}.label{font-size:15px}.title{font-size:20px;font-weight:650}.legend{font-size:14px}</style>
 <text class="title" x="450.0" y="32" text-anchor="middle">Total actor running time by lifecycle policy</text>
-<text class="label" x="24" y="255.0" text-anchor="middle" transform="rotate(-90 24 255.0)">Total actor running time (seconds across 5 actors)</text>
-<text class="label" x="482.5" y="496" text-anchor="middle">Paired repetition</text>
+<text class="label" x="24" y="255.0" text-anchor="middle" transform="rotate(-90 24 255.0)">Total actor running time (seconds)</text>
+<text class="label" x="482.5" y="496" text-anchor="middle">Test number</text>
 <line class="grid" x1="100" y1="435.00" x2="865" y2="435.00"/>
 <text class="tick" x="90" y="439.00" text-anchor="end">0.0</text>
 <line class="grid" x1="100" y1="363.00" x2="865" y2="363.00"/>
@@ -34,7 +34,7 @@
 <rect x="737.50" y="137.48" width="71.40" height="297.52" fill="#f97316" rx="2"/>
 <text class="value" x="773.20" y="130.48" text-anchor="middle">11.13</text>
 <rect x="570" y="48" width="16" height="16" fill="#2563eb" rx="2"/>
-<text class="legend" x="593" y="61">Completion-wake</text>
+<text class="legend" x="593" y="61">Wake on completion</text>
 <rect x="735" y="48" width="16" height="16" fill="#f97316" rx="2"/>
 <text class="legend" x="758" y="61">Always-on</text>
 </svg>
