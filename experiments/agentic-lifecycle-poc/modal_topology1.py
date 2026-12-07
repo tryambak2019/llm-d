@@ -1,0 +1,403 @@
+"""Stage a small model and validate the no-Kubernetes llm-d route on Modal.
+
+The GPU validation starts vLLM, the llm-d EPP, and Envoy in one bounded Modal
+Function. Five OpenAI-compatible completion requests pass through Envoy and the
+EPP before the Function stores logs and structured evidence in a Modal Volume.
+This validates live inference routing; it does not run Agent Substrate actors.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import shutil
+import subprocess
+import time
+import traceback
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+import modal
+
+APP_NAME = "llmd-agentic-topology1"
+DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1:poc-agentic-lifecycle"
+MODEL_ID = "Qwen/Qwen3-1.7B"
+MODEL_REVISION = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+MODEL_MOUNT = Path("/models")
+MODEL_DIR = MODEL_MOUNT / "qwen3-1.7b"
+RESULTS_MOUNT = Path("/results")
+CONFIG_ROOT = Path("/opt/llmd-topology1")
+
+REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
+runtime_image = modal.Image.from_registry(
+    REGISTRY_IMAGE,
+    setup_dockerfile_commands=[
+        'RUN ln -sf "$(command -v python3)" /usr/local/bin/python',
+        "ENTRYPOINT []",
+        "CMD []",
+    ],
+).env({"LLMD_TOPOLOGY1_IMAGE": REGISTRY_IMAGE})
+model_volume = modal.Volume.from_name(
+    "llmd-agentic-topology1-models", create_if_missing=True, version=2
+)
+results_volume = modal.Volume.from_name(
+    "llmd-agentic-topology1-results", create_if_missing=True, version=2
+)
+app = modal.App(APP_NAME)
+
+
+class _FatalWaitError(RuntimeError):
+    """A readiness failure that cannot recover through further polling."""
+
+
+def _request(
+    method: str,
+    url: str,
+    body: dict[str, Any] | None = None,
+    timeout: float = 10,
+) -> tuple[int, dict[str, Any]]:
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method=method,
+        headers={"Accept": "application/json", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = response.read()
+            return response.status, json.loads(payload or b"{}")
+    except urllib.error.HTTPError as error:
+        payload = error.read()
+        detail = payload.decode(errors="replace")
+        raise RuntimeError(f"HTTP {error.code} from {url}: {detail}") from error
+
+
+def _read_text(url: str, timeout: float = 10) -> str:
+    with urllib.request.urlopen(url, timeout=timeout) as response:
+        return response.read().decode(errors="replace")
+
+
+def _wait_for(description: str, predicate, timeout: float) -> Any:
+    deadline = time.monotonic() + timeout
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            value = predicate()
+            if value:
+                return value
+        except _FatalWaitError:
+            raise
+        except (OSError, RuntimeError, ValueError) as error:
+            last_error = error
+        time.sleep(1)
+    detail = f"; last error: {last_error}" if last_error else ""
+    raise TimeoutError(f"timed out waiting for {description}{detail}")
+
+
+class _Process:
+    def __init__(self, name: str, command: list[str], run_dir: Path) -> None:
+        self.name = name
+        self.command = command
+        self.log_path = run_dir / f"{name}.log"
+        self._log = None
+        self.process: subprocess.Popen[str] | None = None
+
+    def start(self) -> None:
+        self._log = self.log_path.open("w")
+        self.process = subprocess.Popen(
+            self.command,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+
+    def assert_running(self) -> bool:
+        if self.process is None:
+            raise RuntimeError(f"{self.name} has not started")
+        status = self.process.poll()
+        if status is not None:
+            raise _FatalWaitError(f"{self.name} exited with status {status}")
+        return True
+
+    def stop(self) -> None:
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait(timeout=10)
+        if self._log is not None:
+            self._log.close()
+
+
+def _tail(path: Path, lines: int = 80) -> list[str]:
+    if not path.exists():
+        return []
+    return path.read_text(errors="replace").splitlines()[-lines:]
+
+
+@app.function(
+    image=runtime_image,
+    volumes={MODEL_MOUNT: model_volume},
+    timeout=60 * 60,
+    max_containers=1,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+)
+def stage_model() -> dict[str, Any]:
+    """Download the pinned model using CPU-backed persistent storage."""
+    from huggingface_hub import snapshot_download
+
+    marker = MODEL_DIR / ".llmd-agentic-topology1.json"
+    expected = {"model": MODEL_ID, "revision": MODEL_REVISION}
+    if marker.exists() and json.loads(marker.read_text()) == expected:
+        return {**expected, "path": str(MODEL_DIR), "cached": True}
+
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    snapshot_download(
+        repo_id=MODEL_ID,
+        revision=MODEL_REVISION,
+        local_dir=MODEL_DIR,
+    )
+    marker.write_text(json.dumps(expected, indent=2) + "\n")
+    model_volume.commit()
+    return {**expected, "path": str(MODEL_DIR), "cached": False}
+
+
+def _prepare_configs(run_dir: Path) -> tuple[Path, Path]:
+    epp_config = run_dir / "epp-config.yaml"
+    endpoints = run_dir / "endpoints.yaml"
+    envoy_config = run_dir / "envoy.yaml"
+
+    source = (CONFIG_ROOT / "epp-config.yaml").read_text()
+    epp_config.write_text(source.replace("/etc/epp/endpoints.yaml", str(endpoints)))
+    endpoints.write_text(
+        "endpoints:\n"
+        "  - name: vllm-0\n"
+        "    address: 127.0.0.1\n"
+        '    port: "8000"\n'
+        "    labels:\n"
+        f"      model: {MODEL_ID}\n"
+    )
+    shutil.copyfile(CONFIG_ROOT / "envoy.yaml", envoy_config)
+    return epp_config, envoy_config
+
+
+@app.function(
+    image=runtime_image,
+    gpu="L4",
+    volumes={
+        MODEL_MOUNT: model_volume.with_mount_options(read_only=True),
+        RESULTS_MOUNT: results_volume,
+    },
+    timeout=30 * 60,
+    startup_timeout=15 * 60,
+    max_containers=1,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+)
+def validate_topology1() -> dict[str, Any]:
+    """Run five live requests through Envoy, the llm-d EPP, and vLLM."""
+    marker = MODEL_DIR / ".llmd-agentic-topology1.json"
+    if not marker.exists():
+        raise RuntimeError("model is not staged; run the stage entrypoint first")
+
+    run_id = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    run_dir = RESULTS_MOUNT / run_id
+    run_dir.mkdir(parents=True)
+    evidence_path = run_dir / "evidence.json"
+    epp_config, envoy_config = _prepare_configs(run_dir)
+    evidence: dict[str, Any] = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
+        "model": MODEL_ID,
+        "model_revision": MODEL_REVISION,
+        "request_count": 5,
+        "scope": "live llm-d routing smoke; Agent Substrate actors are not included",
+        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    processes: list[_Process] = []
+    started = time.monotonic()
+
+    try:
+        vllm = _Process(
+            "vllm",
+            [
+                "vllm",
+                "serve",
+                str(MODEL_DIR),
+                "--served-model-name",
+                MODEL_ID,
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8000",
+                "--tensor-parallel-size",
+                "1",
+                "--disable-access-log-for-endpoints=/health,/metrics,/v1/models",
+                "--enable-auto-tool-choice",
+                "--tool-call-parser=hermes",
+                "--reasoning-parser=qwen3",
+                "--shutdown-timeout=30",
+            ],
+            run_dir,
+        )
+        vllm.start()
+        processes.append(vllm)
+        _wait_for(
+            "vLLM readiness",
+            lambda: (
+                vllm.assert_running()
+                and _request("GET", "http://127.0.0.1:8000/v1/models", timeout=3)[0]
+                == 200
+            ),
+            timeout=10 * 60,
+        )
+
+        epp = _Process(
+            "epp",
+            [
+                "/usr/local/bin/llm-d-epp",
+                f"--config-file={epp_config}",
+                "--pool-name=file-discovery",
+                "--pool-namespace=default",
+                "--grpc-port=9002",
+                "--grpc-health-port=9003",
+                "--metrics-port=9090",
+                "--metrics-endpoint-auth=false",
+                "--secure-serving=false",
+                "--health-checking=true",
+                "--tracing=false",
+                "--v=2",
+            ],
+            run_dir,
+        )
+        epp.start()
+        processes.append(epp)
+        _wait_for(
+            "EPP metrics",
+            lambda: (
+                epp.assert_running()
+                and bool(_read_text("http://127.0.0.1:9090/metrics", timeout=3))
+            ),
+            timeout=120,
+        )
+
+        envoy = _Process(
+            "envoy",
+            [
+                "/usr/local/bin/envoy",
+                "--service-node",
+                "envoy-proxy",
+                "--log-level",
+                "warn",
+                "--concurrency",
+                "2",
+                "--drain-strategy",
+                "immediate",
+                "--drain-time-s",
+                "30",
+                "-c",
+                str(envoy_config),
+            ],
+            run_dir,
+        )
+        envoy.start()
+        processes.append(envoy)
+        _wait_for(
+            "Envoy readiness",
+            lambda: (
+                envoy.assert_running()
+                and "LIVE" in _read_text("http://127.0.0.1:19000/ready", timeout=3)
+            ),
+            timeout=120,
+        )
+        _wait_for(
+            "Envoy EPP health check",
+            lambda: any(
+                line.startswith("ext_proc::") and "health_flags::healthy" in line
+                for line in _read_text(
+                    "http://127.0.0.1:19000/clusters", timeout=3
+                ).splitlines()
+            ),
+            timeout=120,
+        )
+
+        def complete(index: int) -> dict[str, Any]:
+            request_started = time.monotonic()
+            status, response = _request(
+                "POST",
+                "http://127.0.0.1:8081/v1/completions",
+                {
+                    "model": MODEL_ID,
+                    "prompt": f"Reply with only the number {index}.",
+                    "max_tokens": 16,
+                    "temperature": 0,
+                },
+                timeout=180,
+            )
+            return {
+                "index": index,
+                "status": status,
+                "latency_seconds": round(time.monotonic() - request_started, 6),
+                "completion_id": response.get("id"),
+                "finish_reason": response.get("choices", [{}])[0].get("finish_reason"),
+            }
+
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            requests = list(executor.map(complete, range(1, 6)))
+        if any(item["status"] != 200 for item in requests):
+            raise RuntimeError("one or more inference requests failed")
+
+        evidence["requests"] = requests
+        evidence["successful_requests"] = len(requests)
+        evidence["epp_metrics"] = [
+            line
+            for line in _read_text("http://127.0.0.1:9090/metrics").splitlines()
+            if line.startswith("llm_d")
+        ]
+        evidence["status"] = "passed"
+    except Exception as error:
+        evidence["status"] = "failed"
+        evidence["error"] = f"{type(error).__name__}: {error}"
+        evidence["traceback"] = traceback.format_exc()
+        raise
+    finally:
+        for process in reversed(processes):
+            with contextlib.suppress(Exception):
+                process.stop()
+        evidence["logs"] = {
+            process.name: _tail(process.log_path) for process in processes
+        }
+        evidence["elapsed_seconds"] = round(time.monotonic() - started, 3)
+        evidence["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        evidence_path.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
+        results_volume.commit()
+
+    return {
+        "run_id": run_id,
+        "status": evidence["status"],
+        "successful_requests": evidence["successful_requests"],
+        "elapsed_seconds": evidence["elapsed_seconds"],
+        "evidence": str(evidence_path),
+    }
+
+
+@app.local_entrypoint()
+def stage() -> None:
+    print(json.dumps(stage_model.remote(), indent=2))
+
+
+@app.local_entrypoint()
+def main(gpu: str = "L4") -> None:
+    result = validate_topology1.with_options(gpu=gpu).remote()
+    print(json.dumps(result, indent=2))

@@ -99,3 +99,28 @@ PYTHONPATH=. python3 -m poc.plot_results \
 The mock delay isolates lifecycle-policy behavior without requiring an LLM or
 GPU. These results must not be presented as inference throughput, GPU savings,
 or production cost measurements.
+
+## GitHub image and Modal routing smoke test
+
+The `Agentic Topology 1 Modal Image` GitHub workflow builds a Linux/AMD64 image
+containing pinned vLLM, llm-d EPP, and Envoy binaries. The build uses GitHub
+Actions layer caching and publishes commit and branch tags to
+`ghcr.io/tryambak2019/llm-d-agentic-topology1`.
+
+`scripts/run-topology1-modal.sh` follows the same bounded validation pattern as
+the fixed-slot recovery harness: resolve the GitHub image to an immutable
+digest, stage `Qwen/Qwen3-1.7B` on CPU-backed storage, allocate one Modal GPU
+for validation, persist evidence, and return the GPU Function to zero
+containers. The default GPU is an NVIDIA L4.
+
+```bash
+cd experiments/agentic-lifecycle-poc
+scripts/run-topology1-modal.sh status
+scripts/run-topology1-modal.sh all L4
+```
+
+The Modal validation sends five live requests through Envoy, the llm-d EPP,
+and vLLM. It establishes that the no-Kubernetes inference route runs on the
+selected GPU image. It does not connect the remote endpoint to the local Agent
+Substrate actors, so it does not complete the end-to-end Topology 1 demo or
+replace the lifecycle measurements above.

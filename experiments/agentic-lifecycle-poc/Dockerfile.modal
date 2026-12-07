@@ -1,0 +1,17 @@
+# The platform-specific digests keep rebuild inputs reproducible. Dependabot or
+# an intentional PoC update should refresh these values explicitly.
+ARG VLLM_IMAGE=docker.io/vllm/vllm-openai@sha256:a4a4c0437bf7240089da5f08aa370c4aee17ae5290f7a3b468825ee26c4c3a6b
+ARG EPP_IMAGE=ghcr.io/llm-d/llm-d-router-endpoint-picker@sha256:371b1bbd5d5ffab39dbf1055f02b0dbf28907bbfd54d807b0622508e55c0995d
+ARG ENVOY_IMAGE=docker.io/envoyproxy/envoy@sha256:0d8c8b3fc3250b5f664dd93ac305738f9c4e6ff38fcb8499088cca1b827f787e
+
+FROM ${EPP_IMAGE} AS epp
+FROM ${ENVOY_IMAGE} AS envoy
+FROM ${VLLM_IMAGE}
+
+COPY --from=epp /app/epp /usr/local/bin/llm-d-epp
+COPY --from=envoy /usr/local/bin/envoy /usr/local/bin/envoy
+COPY guides/no-kubernetes-deployment/router/epp/config.yaml /opt/llmd-topology1/epp-config.yaml
+COPY guides/no-kubernetes-deployment/router/envoy/envoy.yaml /opt/llmd-topology1/envoy.yaml
+
+ENTRYPOINT []
+CMD []
