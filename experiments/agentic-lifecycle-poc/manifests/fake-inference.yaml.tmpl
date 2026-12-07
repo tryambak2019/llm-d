@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${POC_NAMESPACE}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-inference
+  namespace: ${POC_NAMESPACE}
+  labels:
+    app: fake-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fake-inference
+  template:
+    metadata:
+      labels:
+        app: fake-inference
+    spec:
+      containers:
+        - name: fake-inference
+          image: ${POC_IMAGE}
+          command: ["python3", "-m", "poc.fake_inference"]
+          args:
+            - --host=0.0.0.0
+            - --port=8080
+            - --delay-ms=${POC_FAKE_INFERENCE_DELAY_MS}
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 2
+            successThreshold: 1
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-inference
+  namespace: ${POC_NAMESPACE}
+spec:
+  selector:
+    app: fake-inference
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

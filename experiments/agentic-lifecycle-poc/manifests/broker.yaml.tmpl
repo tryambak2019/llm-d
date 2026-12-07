@@ -26,7 +26,12 @@ spec:
         - name: broker
           image: ${POC_IMAGE}
           command: ["python3", "-m", "poc.broker"]
-          args: ["--port=8080", "--database=/data/broker.sqlite"]
+          args:
+            - --port=8080
+            - --database=/data/broker.sqlite
+            - --inference-url=${POC_INFERENCE_URL}
+            - --inference-model=${POC_INFERENCE_MODEL}
+            - --inference-timeout=${POC_INFERENCE_TIMEOUT}
           ports:
             - name: http
               containerPort: 8080

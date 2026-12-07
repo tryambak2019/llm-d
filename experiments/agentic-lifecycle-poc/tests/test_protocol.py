@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from poc.actor import ActorService, make_server as make_actor_server
-from poc.broker import BrokerStore, make_server as make_broker_server
+from poc.actor import ActorService
+from poc.actor import make_server as make_actor_server
+from poc.broker import BrokerStore
+from poc.broker import make_server as make_broker_server
+from poc.fake_inference import FakeInferenceService
+from poc.fake_inference import make_server as make_fake_inference_server
 from poc.httpjson import HTTPStatusError, request_json
 
 
@@ -63,8 +68,12 @@ class ProtocolTest(unittest.TestCase):
             "request_id": submitted["request_id"],
             "generation": submitted["generation"],
         }
-        _, first = request_json("POST", f"{self.actor_url}/v1/completions", notification)
-        _, second = request_json("POST", f"{self.actor_url}/v1/completions", notification)
+        _, first = request_json(
+            "POST", f"{self.actor_url}/v1/completions", notification
+        )
+        _, second = request_json(
+            "POST", f"{self.actor_url}/v1/completions", notification
+        )
         self.assertEqual(first["status"], "completed")
         self.assertEqual(first["completion_count"], 1)
         self.assertFalse(first["duplicate"])
@@ -77,7 +86,10 @@ class ProtocolTest(unittest.TestCase):
             request_json(
                 "POST",
                 f"{self.actor_url}/v1/completions",
-                {"request_id": submitted["request_id"], "generation": submitted["generation"]},
+                {
+                    "request_id": submitted["request_id"],
+                    "generation": submitted["generation"],
+                },
             )
         self.assertEqual(caught.exception.status, 409)
 
@@ -91,7 +103,9 @@ class ProtocolTest(unittest.TestCase):
 
         def notify():
             barrier.wait()
-            return request_json("POST", f"{self.actor_url}/v1/completions", notification)[1]
+            return request_json(
+                "POST", f"{self.actor_url}/v1/completions", notification
+            )[1]
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             results = list(executor.map(lambda _: notify(), range(2)))
@@ -104,6 +118,127 @@ class ProtocolTest(unittest.TestCase):
         second = self.submit()
         self.assertEqual(first["request_id"], second["request_id"])
         self.assertTrue(second["duplicate"])
+
+
+class HTTPInferenceProtocolTest(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.TemporaryDirectory()
+        root = Path(self.tempdir.name)
+        self.fake_service = FakeInferenceService(delay_ms=25)
+        self.fake_context = RunningServer(
+            make_fake_inference_server("127.0.0.1", 0, self.fake_service)
+        )
+        self.fake_url = self.fake_context.__enter__()
+        self.broker_store = BrokerStore(
+            str(root / "broker.sqlite"),
+            inference_url=f"{self.fake_url}/v1/completions",
+            inference_model="Qwen/Qwen3-1.7B",
+            inference_timeout=2,
+        )
+        self.broker_context = RunningServer(
+            make_broker_server("127.0.0.1", 0, self.broker_store)
+        )
+        self.broker_url = self.broker_context.__enter__()
+        self.actors = []
+        for number in range(1, 6):
+            service = ActorService(
+                str(root / f"actor-{number}.sqlite"),
+                self.broker_url,
+                "test-space",
+                f"agent-{number}",
+            )
+            context = RunningServer(make_actor_server("127.0.0.1", 0, service))
+            url = context.__enter__()
+            self.actors.append((service, context, url))
+
+    def tearDown(self):
+        for service, context, _ in reversed(self.actors):
+            context.__exit__(None, None, None)
+            service.close()
+        self.broker_context.__exit__(None, None, None)
+        self.broker_store.close()
+        self.fake_context.__exit__(None, None, None)
+        self.tempdir.cleanup()
+
+    def wait_terminal(self, request_id: str) -> dict:
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            _, result = request_json(
+                "GET", f"{self.broker_url}/v1/requests/{request_id}"
+            )
+            if result["status"] in {"completed", "failed"}:
+                return result
+            time.sleep(0.01)
+        self.fail(f"request did not become terminal: {request_id}")
+
+    def test_five_actors_complete_through_http_inference(self):
+        def submit(index_and_actor):
+            index, (_, _, actor_url) = index_and_actor
+            return request_json(
+                "POST",
+                f"{actor_url}/v1/turns",
+                {
+                    "turn_id": f"turn-{index}",
+                    "payload": {"prompt": f"hello-{index}", "max_tokens": 8},
+                },
+            )[1]
+
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            submitted = list(executor.map(submit, enumerate(self.actors, start=1)))
+            terminal = list(
+                executor.map(
+                    self.wait_terminal,
+                    [item["request_id"] for item in submitted],
+                )
+            )
+
+            def notify(actor_and_turn):
+                (_, _, actor_url), turn = actor_and_turn
+                return request_json(
+                    "POST",
+                    f"{actor_url}/v1/completions",
+                    {
+                        "request_id": turn["request_id"],
+                        "generation": turn["generation"],
+                    },
+                )[1]
+
+            completed = list(executor.map(notify, zip(self.actors, submitted)))
+
+        self.assertEqual({item["status"] for item in terminal}, {"completed"})
+        self.assertEqual({item["status"] for item in completed}, {"completed"})
+        self.assertEqual({item["completion_count"] for item in completed}, {1})
+        self.assertEqual(len(self.fake_service.requests), 5)
+        self.assertEqual(
+            {item["request_id"] for item in self.fake_service.requests},
+            {item["request_id"] for item in submitted},
+        )
+        self.assertEqual(
+            {item["body"]["model"] for item in self.fake_service.requests},
+            {"Qwen/Qwen3-1.7B"},
+        )
+
+    def test_http_inference_failure_becomes_terminal_actor_result(self):
+        self.fake_service.fail_prompt = "fail"
+        _, submitted = request_json(
+            "POST",
+            f"{self.actors[0][2]}/v1/turns",
+            {"turn_id": "turn-fail", "payload": {"prompt": "fail"}},
+        )
+        terminal = self.wait_terminal(submitted["request_id"])
+        self.assertEqual(terminal["status"], "failed")
+        self.assertTrue(terminal["result"]["retryable"])
+
+        _, actor_result = request_json(
+            "POST",
+            f"{self.actors[0][2]}/v1/completions",
+            {
+                "request_id": submitted["request_id"],
+                "generation": submitted["generation"],
+            },
+        )
+        self.assertEqual(actor_result["status"], "failed")
+        self.assertEqual(actor_result["completion_count"], 1)
 
 
 if __name__ == "__main__":

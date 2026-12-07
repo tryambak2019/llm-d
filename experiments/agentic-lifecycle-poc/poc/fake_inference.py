@@ -1,0 +1,124 @@
+"""Deterministic OpenAI-compatible completion endpoint for local tests."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+from urllib.parse import urlparse
+
+
+class FakeInferenceService:
+    def __init__(self, delay_ms: int = 0, fail_prompt: str | None = None):
+        self.delay_ms = delay_ms
+        self.fail_prompt = fail_prompt
+        self.requests: list[dict[str, Any]] = []
+        self._lock = threading.Lock()
+
+    def complete(self, body: dict[str, Any], request_id: str) -> dict[str, Any]:
+        model = str(body.get("model", ""))
+        prompt = str(body.get("prompt", ""))
+        if not model or not prompt:
+            raise ValueError("model and prompt are required")
+        if self.fail_prompt is not None and prompt == self.fail_prompt:
+            raise RuntimeError("configured fake inference failure")
+        if self.delay_ms:
+            time.sleep(self.delay_ms / 1000)
+        record = {"request_id": request_id, "body": body}
+        with self._lock:
+            self.requests.append(record)
+        output = f"fake-completion:{prompt}"
+        return {
+            "id": f"cmpl-{request_id}",
+            "object": "text_completion",
+            "model": model,
+            "choices": [
+                {
+                    "index": 0,
+                    "text": output,
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {
+                "prompt_tokens": len(prompt.split()),
+                "completion_tokens": len(output.split()),
+                "total_tokens": len(prompt.split()) + len(output.split()),
+            },
+        }
+
+
+class FakeInferenceHandler(BaseHTTPRequestHandler):
+    service: FakeInferenceService
+
+    def do_GET(self) -> None:
+        if urlparse(self.path).path == "/readyz":
+            self._send(HTTPStatus.OK, {"status": "ready"})
+            return
+        self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
+
+    def do_POST(self) -> None:
+        if urlparse(self.path).path != "/v1/completions":
+            self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        try:
+            body = self._read_json()
+            request_id = self.headers.get("X-Request-Id", "")
+            if not request_id:
+                raise ValueError("X-Request-Id is required")
+            result = self.service.complete(body, request_id)
+        except (ValueError, json.JSONDecodeError) as error:
+            self._send(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+            return
+        except RuntimeError as error:
+            self._send(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(error)})
+            return
+        self._send(HTTPStatus.OK, result)
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+    def _read_json(self) -> dict[str, Any]:
+        size = int(self.headers.get("Content-Length", "0"))
+        return json.loads(self.rfile.read(size) or b"{}")
+
+    def _send(self, status: HTTPStatus, body: dict[str, Any]) -> None:
+        encoded = json.dumps(body, sort_keys=True).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+
+def make_server(
+    host: str, port: int, service: FakeInferenceService
+) -> ThreadingHTTPServer:
+    handler = type(
+        "ConfiguredFakeInferenceHandler",
+        (FakeInferenceHandler,),
+        {"service": service},
+    )
+    return ThreadingHTTPServer((host, port), handler)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8082)
+    parser.add_argument("--delay-ms", type=int, default=0)
+    parser.add_argument("--fail-prompt")
+    args = parser.parse_args()
+    service = FakeInferenceService(args.delay_ms, args.fail_prompt)
+    server = make_server(args.host, args.port, service)
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

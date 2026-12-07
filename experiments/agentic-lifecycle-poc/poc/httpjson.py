@@ -20,16 +20,22 @@ def request_json(
     url: str,
     body: dict[str, Any] | None = None,
     timeout: float = 10,
+    headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, Any]]:
     data = None if body is None else json.dumps(body).encode("utf-8")
     request = Request(url, data=data, method=method)
     request.add_header("Accept", "application/json")
     if data is not None:
         request.add_header("Content-Type", "application/json")
+    for name, value in (headers or {}).items():
+        request.add_header(name, value)
     try:
         with urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read() or b"{}")
             return response.status, payload
     except HTTPError as error:
-        payload = json.loads(error.read() or b"{}")
+        try:
+            payload = json.loads(error.read() or b"{}")
+        finally:
+            error.close()
         raise HTTPStatusError(error.code, payload) from error

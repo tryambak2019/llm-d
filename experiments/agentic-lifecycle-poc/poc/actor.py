@@ -47,7 +47,9 @@ class ActorService:
         actor_name = str(body.get("actor_name", self._actor_name))
         delay_ms = int(body.get("delay_ms", 0))
         if not turn_id or not actor_name or delay_ms < 0:
-            raise ValueError("turn_id, actor_name, and non-negative delay_ms are required")
+            raise ValueError(
+                "turn_id, actor_name, and non-negative delay_ms are required"
+            )
         with self._lock:
             existing = self._connection.execute(
                 "SELECT * FROM turns WHERE turn_id=?", (turn_id,)
@@ -97,10 +99,12 @@ class ActorService:
             raise LookupError("unknown request")
         if row["generation"] != generation:
             raise RuntimeError("generation mismatch")
-        if row["status"] == "completed":
+        if row["status"] in {"completed", "failed"}:
             return self._public(row, duplicate=True), True
-        _, broker_result = request_json("GET", f"{self._broker_url}/v1/requests/{request_id}")
-        if broker_result["status"] != "completed":
+        _, broker_result = request_json(
+            "GET", f"{self._broker_url}/v1/requests/{request_id}"
+        )
+        if broker_result["status"] not in {"completed", "failed"}:
             raise BlockingIOError("result is not committed")
         if broker_result["generation"] != generation:
             raise RuntimeError("broker generation mismatch")
@@ -108,10 +112,14 @@ class ActorService:
             updated = self._connection.execute(
                 """
                 UPDATE turns
-                SET status='completed', result_json=?, completion_count=completion_count+1
+                SET status=?, result_json=?, completion_count=completion_count+1
                 WHERE request_id=? AND status='pending'
                 """,
-                (json.dumps(broker_result["result"], sort_keys=True), request_id),
+                (
+                    broker_result["status"],
+                    json.dumps(broker_result["result"], sort_keys=True),
+                    request_id,
+                ),
             )
             row = self._connection.execute(
                 "SELECT * FROM turns WHERE request_id=?", (request_id,)
@@ -119,7 +127,8 @@ class ActorService:
         if updated.rowcount == 0:
             return self._public(row, duplicate=True), True
         emit("result_retrieved", "actor", request_id, generation=generation)
-        emit("turn_completed", "actor", request_id, generation=generation, turn_id=row["turn_id"])
+        event = "turn_completed" if row["status"] == "completed" else "turn_failed"
+        emit(event, "actor", request_id, generation=generation, turn_id=row["turn_id"])
         return self._public(row), False
 
     def get_turn(self, turn_id: str) -> dict[str, Any] | None:
@@ -211,7 +220,9 @@ def main() -> None:
     parser.add_argument("--atespace", required=True)
     parser.add_argument("--actor-name", required=True)
     args = parser.parse_args()
-    service = ActorService(args.database, args.broker_url, args.atespace, args.actor_name)
+    service = ActorService(
+        args.database, args.broker_url, args.atespace, args.actor_name
+    )
     server = make_server(args.host, args.port, service)
     try:
         server.serve_forever()

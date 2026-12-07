@@ -51,12 +51,16 @@ class BackgroundProcess:
             self.process.wait()
 
 
-def wait_ready(url: str, processes: list[BackgroundProcess], timeout: float = 90) -> None:
+def wait_ready(
+    url: str, processes: list[BackgroundProcess], timeout: float = 90
+) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         for process in processes:
             if process.process is not None and process.process.poll() is not None:
-                raise RuntimeError(f"background process exited: {' '.join(process.command)}")
+                raise RuntimeError(
+                    f"background process exited: {' '.join(process.command)}"
+                )
         try:
             request_json("GET", url, timeout=1)
             return
@@ -85,11 +89,15 @@ def suspend_all(ate_cli: str, context: str, atespace: str, actors: list[str]) ->
         list(executor.map(suspend, actors))
 
 
-def wait_for_results(broker_url: str, submitted: list[dict[str, object]], poll_ms: int) -> None:
+def wait_for_results(
+    broker_url: str, submitted: list[dict[str, object]], poll_ms: int
+) -> None:
     def wait_one(turn: dict[str, object]) -> None:
         while True:
-            _, result = request_json("GET", f"{broker_url}/v1/requests/{turn['request_id']}")
-            if result["status"] == "completed":
+            _, result = request_json(
+                "GET", f"{broker_url}/v1/requests/{turn['request_id']}"
+            )
+            if result["status"] in {"completed", "failed"}:
                 return
             time.sleep(poll_ms / 1000)
 
@@ -155,6 +163,8 @@ def run_trial(
     application_completed_at = now()
     if any(item["completion_count"] != 1 for item in completed):
         raise RuntimeError("a completion was not applied exactly once")
+    if any(item["status"] != "completed" for item in completed):
+        raise RuntimeError("one or more inference requests failed")
 
     suspend_all(ate_cli, context, atespace, actors)
     ended_at = now()
@@ -226,6 +236,10 @@ def main() -> None:
     parser.add_argument("--atespace", default="llm-d-agentic-poc")
     parser.add_argument("--ate-cli", required=True)
     parser.add_argument("--kube-context", default="kind-llmd-agentic-poc")
+    parser.add_argument(
+        "--inference-description",
+        default="deterministic delayed mock; no LLM and no GPU",
+    )
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts/five-actor"))
     args = parser.parse_args()
 
@@ -309,7 +323,7 @@ def main() -> None:
             "paired_repetitions": args.repetitions,
             "order": "alternating",
             "running_definition": "running state until next committed non-running transition",
-            "inference": "deterministic delayed mock; no LLM and no GPU",
+            "inference": args.inference_description,
         },
         "trials": trials,
     }
@@ -327,7 +341,9 @@ def main() -> None:
 
     invalid = [trial for trial in result["trials"] if not trial["valid"]]
     if invalid:
-        raise RuntimeError(f"{len(invalid)} trial(s) failed telemetry completeness checks")
+        raise RuntimeError(
+            f"{len(invalid)} trial(s) failed telemetry completeness checks"
+        )
     print(f"wrote results to {args.output_dir}")
 
 

@@ -9,6 +9,11 @@ POC_TEMPLATE="${POC_TEMPLATE:-agentic-lifecycle-poc-v2}"
 POC_ACTOR_PREFIX="${POC_ACTOR_PREFIX:-trial-agent}"
 POC_ACTOR_COUNT="${POC_ACTOR_COUNT:-5}"
 POC_WORKER_REPLICAS="${POC_WORKER_REPLICAS:-5}"
+POC_USE_FAKE_INFERENCE="${POC_USE_FAKE_INFERENCE:-0}"
+POC_FAKE_INFERENCE_DELAY_MS="${POC_FAKE_INFERENCE_DELAY_MS:-2000}"
+POC_INFERENCE_URL="${POC_INFERENCE_URL:-}"
+POC_INFERENCE_MODEL="${POC_INFERENCE_MODEL:-Qwen/Qwen3-1.7B}"
+POC_INFERENCE_TIMEOUT="${POC_INFERENCE_TIMEOUT:-180}"
 KUBECTL_CONTEXT="${KUBECTL_CONTEXT:-kind-llmd-agentic-poc}"
 ATE_CLI="${ATE_CLI:-kubectl-ate}"
 
@@ -25,7 +30,22 @@ if [[ "${POC_IMAGE}" != *@sha256:* ]]; then
   exit 2
 fi
 
+if [[ "${POC_USE_FAKE_INFERENCE}" == "1" ]]; then
+  POC_INFERENCE_URL="http://fake-inference.${POC_NAMESPACE}.svc.cluster.local:8080/v1/completions"
+elif [[ "${POC_USE_FAKE_INFERENCE}" != "0" ]]; then
+  echo "POC_USE_FAKE_INFERENCE must be 0 or 1" >&2
+  exit 2
+fi
+
 export POC_NAMESPACE POC_IMAGE POC_TEMPLATE POC_WORKER_REPLICAS SUBSTRATE_WORKER_IMAGE
+export POC_FAKE_INFERENCE_DELAY_MS POC_INFERENCE_URL POC_INFERENCE_MODEL POC_INFERENCE_TIMEOUT
+
+if [[ "${POC_USE_FAKE_INFERENCE}" == "1" ]]; then
+  envsubst < "${ROOT}/manifests/fake-inference.yaml.tmpl" |
+    kubectl --context "${KUBECTL_CONTEXT}" apply -f -
+  kubectl --context "${KUBECTL_CONTEXT}" -n "${POC_NAMESPACE}" \
+    rollout status deployment/fake-inference --timeout=180s
+fi
 
 envsubst < "${ROOT}/manifests/broker.yaml.tmpl" |
   kubectl --context "${KUBECTL_CONTEXT}" apply -f -
@@ -59,4 +79,11 @@ done
 
 echo "PoC resources are ready in ${KUBECTL_CONTEXT}."
 echo "Created ${POC_ACTOR_COUNT} actors named ${POC_ACTOR_PREFIX}-1..${POC_ACTOR_COUNT}."
+if [[ "${POC_USE_FAKE_INFERENCE}" == "1" ]]; then
+  echo "Broker inference backend: local OpenAI-compatible fake endpoint."
+elif [[ -n "${POC_INFERENCE_URL}" ]]; then
+  echo "Broker inference backend: ${POC_INFERENCE_URL}"
+else
+  echo "Broker inference backend: deterministic timer."
+fi
 echo "Run kubectl --context ${KUBECTL_CONTEXT} -n ${POC_NAMESPACE} port-forward service/mock-broker 8081:8080."

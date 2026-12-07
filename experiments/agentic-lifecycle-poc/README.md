@@ -41,8 +41,31 @@ python3 -m unittest discover -s tests -v
 ```
 
 The local tests prove commit-before-notify enforcement, idempotent submission,
-and exactly-once application completion under duplicate notification. They do
+exactly-once application completion under duplicate notification, and five
+concurrent actors using an OpenAI-compatible fake inference endpoint. They do
 not prove Substrate suspend or resume behavior.
+
+The fake endpoint can also replace the timer backend in the real local
+Substrate deployment without allocating a GPU:
+
+```bash
+POC_USE_FAKE_INFERENCE=1 \
+SUBSTRATE_WORKER_IMAGE=<digest-pinned-worker-image> \
+scripts/deploy-poc.sh
+
+PYTHONPATH=. python3 -m poc.experiment \
+  --actors 5 \
+  --repetitions 3 \
+  --delay-ms 0 \
+  --ate-cli /path/to/substrate/bin/kubectl-ate \
+  --inference-description "OpenAI-compatible local fake endpoint; no LLM and no GPU" \
+  --output-dir artifacts/local-fake-five-actor
+```
+
+In this mode the broker forwards each request over HTTP, adds its durable
+request ID as `X-Request-Id`, and commits the OpenAI-compatible response before
+the actor is notified. The fake service defaults to a deterministic two-second
+response delay so suspension and wake behavior remain visible.
 
 ## Real Substrate flow
 
