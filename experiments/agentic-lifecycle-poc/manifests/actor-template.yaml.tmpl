@@ -1,0 +1,28 @@
+metadata:
+  atespace: ${POC_NAMESPACE}
+  name: agentic-lifecycle-poc
+workerSelector:
+  matchLabels:
+    workload: agentic-lifecycle-poc
+containers:
+  - name: actor
+    image: ${POC_IMAGE}
+    command:
+      - python3
+      - -m
+      - poc.actor
+      - --port=8080
+      - --database=/data/actor.sqlite
+      - --broker-url=http://mock-broker.${POC_NAMESPACE}.svc.cluster.local:8080
+      - --atespace=${POC_NAMESPACE}
+      - --actor-name=agent-1
+    wakeupProbe:
+      httpGet:
+        path: /readyz
+        port: 8080
+resources:
+  limits:
+    cpuMillicores: 500
+    memoryBytes: 268435456
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY

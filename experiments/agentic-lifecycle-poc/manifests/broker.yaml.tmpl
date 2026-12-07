@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${POC_NAMESPACE}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-broker
+  namespace: ${POC_NAMESPACE}
+  labels:
+    app: mock-broker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mock-broker
+  template:
+    metadata:
+      labels:
+        app: mock-broker
+    spec:
+      securityContext:
+        fsGroup: 65532
+      containers:
+        - name: broker
+          image: ${POC_IMAGE}
+          command: ["python3", "-m", "poc.broker"]
+          args: ["--port=8080", "--database=/data/broker.sqlite"]
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 1
+            periodSeconds: 2
+            successThreshold: 1
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-broker
+  namespace: ${POC_NAMESPACE}
+spec:
+  selector:
+    app: mock-broker
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

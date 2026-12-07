@@ -1,0 +1,2 @@
+{"attempt":1,"component":"controller","event":"notification_attempted","generation":1,"monotonic_ns":135775974446875,"request_id":"d0f7f786-501e-4c73-b8f9-f8e066a426c0","schema_version":1,"wall_time":"2026-12-07T02:37:02.061430+00:00"}
+{"attempt":2,"component":"controller","event":"notification_attempted","generation":1,"monotonic_ns":135776036326041,"request_id":"d0f7f786-501e-4c73-b8f9-f8e066a426c0","schema_version":1,"wall_time":"2026-12-07T02:37:02.123311+00:00"}
