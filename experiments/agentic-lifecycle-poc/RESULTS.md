@@ -74,13 +74,14 @@ evidence above remained intact:
 
 Each trial began and ended with all five actors synchronously suspended. The
 parser read committed `ate.actor.state_changed` JSON records from both current
-Substrate API-server replicas. It defines actor-worker residency as the time
-from a `running` transition to the next non-running transition. Time in
+Substrate API-server replicas. It defines total actor running time as the time
+from a `running` transition to the next non-running transition, summed across
+the five actors. Time in
 `resuming` and `suspending` is reported separately rather than folded into
 running time. A trial is invalid if an actor lacks lifecycle records, never
 reaches running, or does not end suspended. All six trials were valid.
 
-| Repetition | Policy | Application latency (s) | Actor-worker residency (s, sum over 5 actors) | Lifecycle overhead (s, sum over 5 actors) |
+| Repetition | Policy | Application latency (s) | Total actor running time (s, sum over 5 actors) | Lifecycle overhead (s, sum over 5 actors) |
 | ---: | --- | ---: | ---: | ---: |
 | 1 | Completion-wake | 2.608 | 2.134 | 6.512 |
 | 1 | Always-on | 2.314 | 11.209 | 2.818 |
@@ -91,8 +92,8 @@ reaches running, or does not end suspended. All six trials were valid.
 | Mean | Completion-wake | 2.505 | 1.755 | 5.794 |
 | Mean | Always-on | 2.318 | 11.250 | 2.986 |
 
-In this synthetic wait-bound workload, completion-wake reduced observed
-running-state residency by 84.4% and added 0.186 seconds to mean application
+In this synthetic wait-bound workload, completion-wake reduced observed total
+actor running time by 84.4% and added 0.186 seconds to mean application
 latency. It also increased aggregate resume/suspend transition time because it
 performs an extra suspend/resume cycle. With only three paired repetitions,
 these are descriptive observations, not stable percentiles or statistical
@@ -103,11 +104,11 @@ Generated evidence is under `artifacts/five-actor/`:
 - `substrate-lifecycle.jsonl`: unmodified API-server log records used as input
 - `trial-manifest.json`: trial boundaries, order, turns, and assumptions
 - `comparison.json` and `comparison.csv`: parsed per-trial and per-actor data
-- `actor-worker-seconds.svg`: running-residency comparison with labeled axes
+- `actor-worker-seconds.svg`: total actor running-time comparison with labeled axes
 - `application-latency.svg`: end-to-end latency comparison with labeled axes
 
 This comparison establishes that completion-driven suspension removes actor
-running residency during a deterministic wait and quantifies its local
+running time during a deterministic wait and quantifies its local
 lifecycle/latency tradeoff. It does not establish GPU, HBM, KV-cache,
 throughput, TTFT, production cost, or real llm-d inference effects.
 

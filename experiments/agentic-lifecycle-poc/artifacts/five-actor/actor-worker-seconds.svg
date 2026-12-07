@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="520" viewBox="0 0 900 520">
 <rect width="100%" height="100%" fill="white"/>
 <style>text{font-family:system-ui,-apple-system,sans-serif;fill:#172033}.grid{stroke:#d9dee8;stroke-width:1}.axis{stroke:#465166;stroke-width:1.5}.value{font-size:12px}.tick{font-size:13px}.label{font-size:15px}.title{font-size:20px;font-weight:650}.legend{font-size:14px}</style>
-<text class="title" x="450.0" y="32" text-anchor="middle">Running-state residency by lifecycle policy</text>
-<text class="label" x="24" y="255.0" text-anchor="middle" transform="rotate(-90 24 255.0)">Actor-worker residency (seconds, sum across 5 actors)</text>
+<text class="title" x="450.0" y="32" text-anchor="middle">Total actor running time by lifecycle policy</text>
+<text class="label" x="24" y="255.0" text-anchor="middle" transform="rotate(-90 24 255.0)">Total actor running time (seconds across 5 actors)</text>
 <text class="label" x="482.5" y="496" text-anchor="middle">Paired repetition</text>
 <line class="grid" x1="100" y1="435.00" x2="865" y2="435.00"/>
 <text class="tick" x="90" y="439.00" text-anchor="end">0.0</text>

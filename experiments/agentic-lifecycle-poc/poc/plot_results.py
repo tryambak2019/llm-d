@@ -90,8 +90,8 @@ def main() -> None:
     render_grouped_bars(
         rows,
         "actor_worker_seconds",
-        "Actor-worker residency (seconds, sum across 5 actors)",
-        "Running-state residency by lifecycle policy",
+        "Total actor running time (seconds across 5 actors)",
+        "Total actor running time by lifecycle policy",
         args.output_dir / "actor-worker-seconds.svg",
     )
     render_grouped_bars(

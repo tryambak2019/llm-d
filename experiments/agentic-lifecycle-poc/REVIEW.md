@@ -7,20 +7,21 @@ This page collects the measured plots and interpretation for quick review.
 Across three paired five-actor repetitions with a deterministic two-second
 mock inference wait:
 
-- Completion-wake used **1.755 mean actor-worker residency seconds**, versus
-  **11.250 seconds** for always-on: an observed **84.4% reduction**.
+- Completion-wake kept the five actors running for **1.755 total seconds on
+  average**, versus **11.250 seconds** for always-on: an observed **84.4%
+  reduction in total actor running time**.
 - Mean application latency was **2.505 seconds**, versus **2.318 seconds** for
   always-on: an observed **0.186-second increase**.
 - All six trials passed lifecycle-telemetry completeness checks, and all 30
   turns completed exactly once.
 
-## Running-state residency
+## Total actor running time
 
-![Grouped bar chart comparing completion-wake and always-on actor-worker residency over three paired repetitions.](artifacts/five-actor/actor-worker-seconds.svg)
+![Grouped bar chart comparing completion-wake and always-on total actor running time over three paired repetitions.](artifacts/five-actor/actor-worker-seconds.svg)
 
 The y-axis is the sum of time spent in Substrate's committed `running` state
-across all five actors. Time in `resuming` and `suspending` is not counted as
-running residency.
+across all five actors. Time in `resuming` and `suspending` is not counted.
+This measures actor lifecycle state, not continuous CPU utilization.
 
 ## End-to-end application latency
 

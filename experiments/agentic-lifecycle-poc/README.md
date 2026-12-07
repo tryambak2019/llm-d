@@ -78,8 +78,9 @@ built by the matching Substrate checkout.
 five authenticated actor proxies, alternates arm order between repetitions,
 and brackets every trial with synchronous suspension. The analysis parses
 Substrate's authoritative `ate.actor.state_changed` records from every current
-API-server replica. Actor-worker residency is the interval from a committed
-`running` transition to the next committed non-running transition. Resume and
+API-server replica. Total actor running time is the interval from a committed
+`running` transition to the next committed non-running transition, summed
+across the actors in a trial. Resume and
 suspend transition time is reported separately as lifecycle overhead.
 
 ```bash
