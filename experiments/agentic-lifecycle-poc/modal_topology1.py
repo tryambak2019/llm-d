@@ -24,7 +24,7 @@ from typing import Any
 import modal
 
 APP_NAME = "llmd-agentic-topology1"
-DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:4e6709e33b9b12df4749780cd321ce5d8bd28a61613215f5a751027cd980ba25"
+DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c"
 MODEL_ID = "Qwen/Qwen3-1.7B"
 MODEL_REVISION = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
 MODEL_MOUNT = Path("/models")
