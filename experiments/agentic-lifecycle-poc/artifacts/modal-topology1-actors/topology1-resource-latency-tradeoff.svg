@@ -45,9 +45,9 @@
   <text class="label" x="20" y="290" text-anchor="middle" transform="rotate(-90 20 290)">Actor-worker time consumed (actor-seconds)</text>
 
   <rect x="160" y="257.15" width="90" height="182.85" fill="#2563eb" rx="2"/>
-  <text class="value" x="205" y="248" text-anchor="middle">2.743</text>
+  <text class="value" x="205" y="248" text-anchor="middle">2.74</text>
   <rect x="340" y="177.56" width="90" height="262.44" fill="#f97316" rx="2"/>
-  <text class="value" x="385" y="168" text-anchor="middle">3.937</text>
+  <text class="value" x="385" y="168" text-anchor="middle">3.94</text>
   <text class="tick" x="205" y="470" text-anchor="middle">Wake-on-completion</text>
   <text class="tick" x="385" y="470" text-anchor="middle">Always-on</text>
 
@@ -68,9 +68,9 @@
   <text class="label" x="570" y="290" text-anchor="middle" transform="rotate(-90 570 290)">Elapsed test duration (seconds)</text>
 
   <rect x="710" y="183.10" width="90" height="256.90" fill="#2563eb" rx="2"/>
-  <text class="value" x="755" y="174" text-anchor="middle">2.398</text>
+  <text class="value" x="755" y="174" text-anchor="middle">2.40</text>
   <rect x="890" y="347.60" width="90" height="92.40" fill="#f97316" rx="2"/>
-  <text class="value" x="935" y="338" text-anchor="middle">0.862</text>
+  <text class="value" x="935" y="338" text-anchor="middle">0.86</text>
   <text class="tick" x="755" y="470" text-anchor="middle">Wake-on-completion</text>
   <text class="tick" x="935" y="470" text-anchor="middle">Always-on</text>
 
@@ -87,38 +87,38 @@
   <text class="diagram-label" x="60" y="610">Test start</text>
   <rect class="track" x="155" y="596" width="300" height="18" rx="2"/>
   <rect x="155" y="596" width="300" height="18" fill="#d7dce5" stroke="#aab3c2" rx="2"/>
-  <text class="diagram-label" x="305" y="610" text-anchor="middle">2.398 s</text>
+  <text class="diagram-label" x="305" y="610" text-anchor="middle">2.40 s</text>
   <text class="diagram-label" x="465" y="610">All complete</text>
 
   <text class="diagram-label" x="60" y="642">Actor 1 active</text>
   <rect class="track" x="155" y="628" width="300" height="18" rx="2"/>
   <rect x="155" y="628" width="62.1" height="18" fill="#2563eb" rx="2"/>
-  <text class="diagram-label" x="225" y="642">0.496 s</text>
+  <text class="diagram-label" x="225" y="642">0.50 s</text>
 
   <text class="diagram-label" x="60" y="674">Actor 2 active</text>
   <rect class="track" x="155" y="660" width="300" height="18" rx="2"/>
   <rect x="155" y="660" width="78.0" height="18" fill="#2563eb" rx="2"/>
-  <text class="diagram-label" x="241" y="674">0.623 s</text>
+  <text class="diagram-label" x="241" y="674">0.62 s</text>
 
   <text class="diagram-label" x="60" y="706">Actor 3 active</text>
   <rect class="track" x="155" y="692" width="300" height="18" rx="2"/>
   <rect x="155" y="692" width="48.4" height="18" fill="#2563eb" rx="2"/>
-  <text class="diagram-label" x="211" y="706">0.387 s</text>
+  <text class="diagram-label" x="211" y="706">0.39 s</text>
 
   <text class="diagram-label" x="60" y="738">Actor 4 active</text>
   <rect class="track" x="155" y="724" width="300" height="18" rx="2"/>
   <rect x="155" y="724" width="81.6" height="18" fill="#2563eb" rx="2"/>
-  <text class="diagram-label" x="244" y="738">0.652 s</text>
+  <text class="diagram-label" x="244" y="738">0.65 s</text>
 
   <text class="diagram-label" x="60" y="770">Actor 5 active</text>
   <rect class="track" x="155" y="756" width="300" height="18" rx="2"/>
   <rect x="155" y="756" width="73.0" height="18" fill="#2563eb" rx="2"/>
-  <text class="diagram-label" x="236" y="770">0.584 s</text>
+  <text class="diagram-label" x="236" y="770">0.58 s</text>
 
-  <text class="calculation" x="290" y="806" text-anchor="middle">Added active time: 0.496 + 0.623 + 0.387 + 0.652 + 0.584 ≈ 2.743 actor-s</text>
-  <text class="calculation" x="290" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 2.398 s</text>
+  <text class="calculation" x="290" y="806" text-anchor="middle">Added active time: 0.50 + 0.62 + 0.39 + 0.65 + 0.58 = 2.74 actor-s</text>
+  <text class="calculation" x="290" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 2.40 s</text>
 
-  <!-- Always-on timeline; same 2.398-second scale as the left panel -->
+  <!-- Always-on timeline; same 2.40-second scale as the left panel -->
   <rect x="560" y="530" width="500" height="350" fill="#f8fafc" stroke="#d9dee8" rx="6"/>
   <text class="example-title" x="810" y="558" text-anchor="middle">Always-on</text>
   <text class="subtitle" x="810" y="578" text-anchor="middle">Actors keep their workers while inference completes</text>
@@ -126,36 +126,36 @@
   <text class="diagram-label" x="580" y="610">Test start</text>
   <rect class="track" x="675" y="596" width="300" height="18" rx="2"/>
   <rect x="675" y="596" width="107.9" height="18" fill="#d7dce5" stroke="#aab3c2" rx="2"/>
-  <text class="diagram-label" x="729" y="610" text-anchor="middle">0.862 s</text>
+  <text class="diagram-label" x="729" y="610" text-anchor="middle">0.86 s</text>
   <text class="diagram-label" x="791" y="610">All complete</text>
 
   <text class="diagram-label" x="580" y="642">Actor 1 active</text>
   <rect class="track" x="675" y="628" width="300" height="18" rx="2"/>
   <rect x="675" y="628" width="89.6" height="18" fill="#f97316" rx="2"/>
-  <text class="diagram-label" x="772" y="642">0.716 s</text>
+  <text class="diagram-label" x="772" y="642">0.72 s</text>
 
   <text class="diagram-label" x="580" y="674">Actor 2 active</text>
   <rect class="track" x="675" y="660" width="300" height="18" rx="2"/>
   <rect x="675" y="660" width="95.9" height="18" fill="#f97316" rx="2"/>
-  <text class="diagram-label" x="779" y="674">0.767 s</text>
+  <text class="diagram-label" x="779" y="674">0.77 s</text>
 
   <text class="diagram-label" x="580" y="706">Actor 3 active</text>
   <rect class="track" x="675" y="692" width="300" height="18" rx="2"/>
   <rect x="675" y="692" width="101.9" height="18" fill="#f97316" rx="2"/>
-  <text class="diagram-label" x="785" y="706">0.814 s</text>
+  <text class="diagram-label" x="785" y="706">0.81 s</text>
 
   <text class="diagram-label" x="580" y="738">Actor 4 active</text>
   <rect class="track" x="675" y="724" width="300" height="18" rx="2"/>
   <rect x="675" y="724" width="101.7" height="18" fill="#f97316" rx="2"/>
-  <text class="diagram-label" x="785" y="738">0.813 s</text>
+  <text class="diagram-label" x="785" y="738">0.81 s</text>
 
   <text class="diagram-label" x="580" y="770">Actor 5 active</text>
   <rect class="track" x="675" y="756" width="300" height="18" rx="2"/>
   <rect x="675" y="756" width="103.4" height="18" fill="#f97316" rx="2"/>
-  <text class="diagram-label" x="787" y="770">0.826 s</text>
+  <text class="diagram-label" x="787" y="770">0.83 s</text>
 
-  <text class="calculation" x="810" y="806" text-anchor="middle">Added active time: 0.716 + 0.767 + 0.814 + 0.813 + 0.826 ≈ 3.937 actor-s</text>
-  <text class="calculation" x="810" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 0.862 s</text>
+  <text class="calculation" x="810" y="806" text-anchor="middle">Added active time: 0.72 + 0.77 + 0.81 + 0.81 + 0.83 = 3.94 actor-s</text>
+  <text class="calculation" x="810" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 0.86 s</text>
   </g>
 
   <!-- Conceptual critical paths explain the elapsed-time difference. -->
