@@ -180,7 +180,6 @@ class BrokerStore:
                 request_body,
                 timeout=self._inference_timeout,
                 headers=self._inference_headers | {"X-Request-Id": request_id},
-                preserve_method_redirects=True,
             )
             choices = response.get("choices") or []
             if not choices:

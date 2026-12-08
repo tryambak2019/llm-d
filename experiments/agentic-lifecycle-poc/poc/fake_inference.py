@@ -19,6 +19,7 @@ class FakeInferenceService:
         self.requests: list[dict[str, Any]] = []
         self.redirect_once = False
         self._redirected_request_ids: set[str] = set()
+        self._redirect_results: dict[str, dict[str, Any]] = {}
         self._lock = threading.Lock()
 
     def should_redirect(self, request_id: str) -> bool:
@@ -27,6 +28,16 @@ class FakeInferenceService:
                 return False
             self._redirected_request_ids.add(request_id)
             return True
+
+    def save_redirect_result(
+        self, request_id: str, result: dict[str, Any]
+    ) -> None:
+        with self._lock:
+            self._redirect_results[request_id] = result
+
+    def redirected_result(self, request_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            return self._redirect_results.get(request_id)
 
     def complete(
         self,
@@ -69,9 +80,16 @@ class FakeInferenceHandler(BaseHTTPRequestHandler):
     service: FakeInferenceService
 
     def do_GET(self) -> None:
-        if urlparse(self.path).path == "/readyz":
+        parsed = urlparse(self.path)
+        if parsed.path == "/readyz":
             self._send(HTTPStatus.OK, {"status": "ready"})
             return
+        if parsed.path == "/v1/completions" and parsed.query.startswith("request_id="):
+            request_id = parsed.query.removeprefix("request_id=")
+            result = self.service.redirected_result(request_id)
+            if result is not None:
+                self._send(HTTPStatus.OK, result)
+                return
         self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
     def do_POST(self) -> None:
@@ -84,8 +102,12 @@ class FakeInferenceHandler(BaseHTTPRequestHandler):
             if not request_id:
                 raise ValueError("X-Request-Id is required")
             if self.service.should_redirect(request_id):
+                result = self.service.complete(
+                    body, request_id, dict(self.headers.items())
+                )
+                self.service.save_redirect_result(request_id, result)
                 self.send_response(HTTPStatus.SEE_OTHER)
-                self.send_header("Location", self.path + "?attempt=1")
+                self.send_header("Location", self.path + f"?request_id={request_id}")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return

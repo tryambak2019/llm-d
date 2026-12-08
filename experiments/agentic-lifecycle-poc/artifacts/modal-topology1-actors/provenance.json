@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-12-08T16:51:36Z",
+  "github_workflow": {
+    "run_id": 48106717055,
+    "source_commit": "d44e481ce642b8d216b1e5ab04527328263f4f94",
+    "url": "https://github.com/tryambak2019/llm-d/actions/runs/48106717055"
+  },
+  "inference": {
+    "image": "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c",
+    "image_signature": "keyless cosign signature produced by the GitHub workflow",
+    "model": "Qwen/Qwen3-1.7B",
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "gpu": "NVIDIA L4",
+    "route": "Envoy -> llm-d EPP -> vLLM"
+  },
+  "local_cluster": {
+    "context": "kind-llmd-agentic-poc",
+    "broker_image": "localhost:5001/agentic-lifecycle-poc@sha256:17274216266236ac39e8e9186a9c8c6765b5d425849e690e880875ed63143ad0",
+    "worker_image": "localhost:5001/ateworker-gvisor@sha256:bdb929214c48684e29d3ae676f7df787b3a0dd57a0110bd2fad22170309757bc"
+  },
+  "cleanup": {
+    "modal_app_stopped": true,
+    "modal_tasks_after_stop": 0,
+    "proxy_token_revoked": true,
+    "kubernetes_auth_secret_deleted": true,
+    "broker_restored_to_fake_inference": true,
+    "actors_suspended": true
+  }
+}

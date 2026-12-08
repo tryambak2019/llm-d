@@ -338,7 +338,7 @@ class HTTPInferenceProtocolTest(unittest.TestCase):
         self.assertEqual(actor_result["status"], "failed")
         self.assertEqual(actor_result["completion_count"], 1)
 
-    def test_http_inference_preserves_post_across_same_origin_303(self):
+    def test_http_inference_retrieves_result_with_get_after_303(self):
         self.fake_service.redirect_once = True
         _, submitted = request_json(
             "POST",

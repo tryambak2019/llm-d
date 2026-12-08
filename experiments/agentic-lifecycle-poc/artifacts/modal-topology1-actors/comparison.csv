@@ -1,0 +1,3 @@
+repetition,arm,actor_count,delay_ms,application_latency_seconds,actor_worker_seconds,lifecycle_overhead_seconds,successful_turns,failed_turns,retrieved_results,notification_attempts,duplicate_notifications,duplicate_application_completions,valid
+1,completion-wake,5,0,2.397779,2.742779,9.725009,5,0,5,10,5,0,True
+1,always-on,5,0,0.862441,3.936631,3.764458,5,0,5,10,5,0,True

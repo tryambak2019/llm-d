@@ -112,6 +112,53 @@ running time during a deterministic wait and quantifies its local
 lifecycle/latency tradeoff. It does not establish GPU, HBM, KV-cache,
 throughput, TTFT, production cost, or real llm-d inference effects.
 
+## Authenticated Modal L4 paired run
+
+On 2026-12-08, one paired repetition connected the five local Substrate actors
+to an authenticated Modal endpoint running the complete
+Envoy -> llm-d EPP -> vLLM route on one NVIDIA L4. The runtime image was built,
+published, SBOM/provenance-attested, and keyless-cosign-signed by GitHub Actions
+run `48106717055`, then consumed by immutable digest:
+
+`ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c`
+
+The model was `Qwen/Qwen3-1.7B` at revision
+`70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`. An authenticated smoke request
+warmed and validated the endpoint before the measured pair. The paired trial
+therefore measures the actor lifecycle policies against warm real inference;
+it does not include Modal cold-start time.
+
+| Policy | Application latency (s) | Total actor running time (s, sum over 5 actors) | Lifecycle overhead (s, sum over 5 actors) |
+| --- | ---: | ---: | ---: |
+| Completion-wake | 2.398 | 2.743 | 9.725 |
+| Always-on | 0.862 | 3.937 | 3.764 |
+
+Both arms recorded five unique requests, five successful terminal turns, five
+retrieved results, ten notification attempts, five duplicate notifications,
+and zero duplicate application completions. Both telemetry records passed the
+terminal-state completeness checks, and every actor ended suspended.
+
+For this single pair, completion-wake reduced observed aggregate actor running
+time by 30.3% and added 1.535 seconds of application latency. This is a
+mechanism demonstration, not a stable performance estimate: there is only one
+pair, prompt outputs were short, the endpoint was warm, and both arms sent the
+same number of inference requests. It supports the lifecycle and exactly-once
+claims but does not support GPU-time, GPU-memory, throughput, TTFT, cache, cost,
+or production-scale claims.
+
+Generated evidence is under `artifacts/modal-topology1-actors/`:
+
+- `provenance.json`: workflow, image, model, local image, and cleanup record
+- `substrate-lifecycle.jsonl`: API-server lifecycle records used as input
+- `trial-manifest.json`: trial boundaries, order, terminal turns, and duplicate evidence
+- `comparison.json` and `comparison.csv`: parsed validity and timing data
+- `actor-worker-seconds.svg` and `application-latency.svg`: labeled comparisons
+
+The live run also established that Modal Web Functions return a `303 See
+Other` result URL when an HTTP request exceeds 150 seconds. The result URL must
+be retrieved with GET according to the `303` contract; replaying the original
+POST is rejected by Modal.
+
 ## Remaining evidence before broader claims
 
 - Increase paired repetitions before reporting p50/p95 or confidence bounds.
