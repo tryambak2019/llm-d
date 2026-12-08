@@ -17,9 +17,23 @@ class FakeInferenceService:
         self.delay_ms = delay_ms
         self.fail_prompt = fail_prompt
         self.requests: list[dict[str, Any]] = []
+        self.redirect_once = False
+        self._redirected_request_ids: set[str] = set()
         self._lock = threading.Lock()
 
-    def complete(self, body: dict[str, Any], request_id: str) -> dict[str, Any]:
+    def should_redirect(self, request_id: str) -> bool:
+        with self._lock:
+            if not self.redirect_once or request_id in self._redirected_request_ids:
+                return False
+            self._redirected_request_ids.add(request_id)
+            return True
+
+    def complete(
+        self,
+        body: dict[str, Any],
+        request_id: str,
+        headers: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
         model = str(body.get("model", ""))
         prompt = str(body.get("prompt", ""))
         if not model or not prompt:
@@ -28,7 +42,7 @@ class FakeInferenceService:
             raise RuntimeError("configured fake inference failure")
         if self.delay_ms:
             time.sleep(self.delay_ms / 1000)
-        record = {"request_id": request_id, "body": body}
+        record = {"request_id": request_id, "body": body, "headers": headers or {}}
         with self._lock:
             self.requests.append(record)
         output = f"fake-completion:{prompt}"
@@ -69,7 +83,13 @@ class FakeInferenceHandler(BaseHTTPRequestHandler):
             request_id = self.headers.get("X-Request-Id", "")
             if not request_id:
                 raise ValueError("X-Request-Id is required")
-            result = self.service.complete(body, request_id)
+            if self.service.should_redirect(request_id):
+                self.send_response(HTTPStatus.SEE_OTHER)
+                self.send_header("Location", self.path + "?attempt=1")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            result = self.service.complete(body, request_id, dict(self.headers.items()))
         except (ValueError, json.JSONDecodeError) as error:
             self._send(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             return

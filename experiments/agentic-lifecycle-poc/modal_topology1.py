@@ -24,7 +24,7 @@ from typing import Any
 import modal
 
 APP_NAME = "llmd-agentic-topology1"
-DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1:poc-agentic-lifecycle"
+DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:4e6709e33b9b12df4749780cd321ce5d8bd28a61613215f5a751027cd980ba25"
 MODEL_ID = "Qwen/Qwen3-1.7B"
 MODEL_REVISION = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
 MODEL_MOUNT = Path("/models")
@@ -33,14 +33,9 @@ RESULTS_MOUNT = Path("/results")
 CONFIG_ROOT = Path("/opt/llmd-topology1")
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
-runtime_image = modal.Image.from_registry(
-    REGISTRY_IMAGE,
-    setup_dockerfile_commands=[
-        'RUN ln -sf "$(command -v python3)" /usr/local/bin/python',
-        "ENTRYPOINT []",
-        "CMD []",
-    ],
-).env({"LLMD_TOPOLOGY1_IMAGE": REGISTRY_IMAGE})
+if "@sha256:" not in REGISTRY_IMAGE:
+    raise ValueError("LLMD_TOPOLOGY1_IMAGE must be an immutable image@sha256 reference")
+runtime_image = modal.Image.from_registry(REGISTRY_IMAGE)
 model_volume = modal.Volume.from_name(
     "llmd-agentic-topology1-models", create_if_missing=True, version=2
 )
@@ -188,6 +183,150 @@ def _prepare_configs(run_dir: Path) -> tuple[Path, Path]:
     )
     shutil.copyfile(CONFIG_ROOT / "envoy.yaml", envoy_config)
     return epp_config, envoy_config
+
+
+def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
+    epp_config, envoy_config = _prepare_configs(run_dir)
+    vllm = _Process(
+        "vllm",
+        [
+            "vllm",
+            "serve",
+            str(MODEL_DIR),
+            "--served-model-name",
+            MODEL_ID,
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8000",
+            "--tensor-parallel-size",
+            "1",
+            "--disable-access-log-for-endpoints=/health,/metrics,/v1/models",
+            "--enable-auto-tool-choice",
+            "--tool-call-parser=hermes",
+            "--reasoning-parser=qwen3",
+            "--shutdown-timeout=30",
+        ],
+        run_dir,
+    )
+    vllm.start()
+    processes.append(vllm)
+    _wait_for(
+        "vLLM readiness",
+        lambda: (
+            vllm.assert_running()
+            and _request("GET", "http://127.0.0.1:8000/v1/models", timeout=3)[0]
+            == 200
+        ),
+        timeout=10 * 60,
+    )
+
+    epp = _Process(
+        "epp",
+        [
+            "/usr/local/bin/llm-d-epp",
+            f"--config-file={epp_config}",
+            "--pool-name=file-discovery",
+            "--pool-namespace=default",
+            "--grpc-port=9002",
+            "--grpc-health-port=9003",
+            "--metrics-port=9090",
+            "--metrics-endpoint-auth=false",
+            "--secure-serving=false",
+            "--health-checking=true",
+            "--tracing=false",
+            "--v=2",
+        ],
+        run_dir,
+    )
+    epp.start()
+    processes.append(epp)
+    _wait_for(
+        "EPP metrics",
+        lambda: (
+            epp.assert_running()
+            and bool(_read_text("http://127.0.0.1:9090/metrics", timeout=3))
+        ),
+        timeout=120,
+    )
+
+    envoy = _Process(
+        "envoy",
+        [
+            "/usr/local/bin/envoy",
+            "--service-node",
+            "envoy-proxy",
+            "--log-level",
+            "warn",
+            "--concurrency",
+            "2",
+            "--drain-strategy",
+            "immediate",
+            "--drain-time-s",
+            "30",
+            "-c",
+            str(envoy_config),
+        ],
+        run_dir,
+    )
+    envoy.start()
+    processes.append(envoy)
+    _wait_for(
+        "Envoy readiness",
+        lambda: (
+            envoy.assert_running()
+            and "LIVE" in _read_text("http://127.0.0.1:19000/ready", timeout=3)
+        ),
+        timeout=120,
+    )
+    _wait_for(
+        "Envoy EPP health check",
+        lambda: any(
+            line.startswith("ext_proc::") and "health_flags::healthy" in line
+            for line in _read_text(
+                "http://127.0.0.1:19000/clusters", timeout=3
+            ).splitlines()
+        ),
+        timeout=120,
+    )
+
+
+@app.function(
+    image=runtime_image,
+    gpu="L4",
+    volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
+    timeout=15 * 60,
+    startup_timeout=10 * 60,
+    max_containers=1,
+    min_containers=0,
+    buffer_containers=0,
+    # Keep the sole container warm only long enough to bridge smoke and paired
+    # arms. The orchestration explicitly stops the app after capture.
+    scaledown_window=5 * 60,
+)
+@modal.concurrent(max_inputs=32)
+@modal.web_server(8081, startup_timeout=10 * 60, requires_proxy_auth=True)
+def serve_topology1() -> None:
+    """Expose the proven Envoy -> EPP -> vLLM route for a bounded run."""
+    marker = MODEL_DIR / ".llmd-agentic-topology1.json"
+    if not marker.exists():
+        raise RuntimeError("model is not staged; run the stage entrypoint first")
+    run_dir = Path("/tmp") / f"topology1-endpoint-{int(time.time())}"
+    run_dir.mkdir(parents=True)
+    processes: list[_Process] = []
+    _start_topology1_stack(run_dir, processes)
+    print(
+        json.dumps(
+            {
+                "event": "topology1_endpoint_ready",
+                "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
+                "model": MODEL_ID,
+                "run_dir": str(run_dir),
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
 
 
 @app.function(

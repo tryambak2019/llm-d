@@ -92,18 +92,18 @@ def suspend_all(ate_cli: str, context: str, atespace: str, actors: list[str]) ->
 
 def wait_for_results(
     broker_url: str, submitted: list[dict[str, object]], poll_ms: int
-) -> None:
-    def wait_one(turn: dict[str, object]) -> None:
+) -> list[dict[str, object]]:
+    def wait_one(turn: dict[str, object]) -> dict[str, object]:
         while True:
             _, result = request_json(
                 "GET", f"{broker_url}/v1/requests/{turn['request_id']}"
             )
             if result["status"] in {"completed", "failed"}:
-                return
+                return result
             time.sleep(poll_ms / 1000)
 
     with ThreadPoolExecutor(max_workers=len(submitted)) as executor:
-        list(executor.map(wait_one, submitted))
+        return list(executor.map(wait_one, submitted))
 
 
 def build_completion_evidence(
@@ -204,7 +204,12 @@ def run_trial(
     elif arm != "always-on":
         raise ValueError(f"unknown arm: {arm}")
 
-    wait_for_results(broker_url, submitted, poll_ms)
+    terminal_results = wait_for_results(broker_url, submitted, poll_ms)
+    failed = [result for result in terminal_results if result["status"] != "completed"]
+    if failed:
+        suspend_all(ate_cli, context, atespace, actors)
+        errors = [result.get("result", {}) for result in failed]
+        raise RuntimeError(f"{len(failed)} inference request(s) failed: {errors}")
 
     def notify(turn: dict[str, object]) -> list[dict[str, object]]:
         responses = []

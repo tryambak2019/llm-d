@@ -227,6 +227,7 @@ class HTTPInferenceProtocolTest(unittest.TestCase):
             inference_url=f"{self.fake_url}/v1/completions",
             inference_model="Qwen/Qwen3-1.7B",
             inference_timeout=2,
+            inference_headers={"Authorization": "Bearer test-token"},
         )
         self.broker_context = RunningServer(
             make_broker_server("127.0.0.1", 0, self.broker_store)
@@ -310,6 +311,10 @@ class HTTPInferenceProtocolTest(unittest.TestCase):
             {item["body"]["model"] for item in self.fake_service.requests},
             {"Qwen/Qwen3-1.7B"},
         )
+        self.assertEqual(
+            {item["headers"]["Authorization"] for item in self.fake_service.requests},
+            {"Bearer test-token"},
+        )
 
     def test_http_inference_failure_becomes_terminal_actor_result(self):
         self.fake_service.fail_prompt = "fail"
@@ -332,6 +337,18 @@ class HTTPInferenceProtocolTest(unittest.TestCase):
         )
         self.assertEqual(actor_result["status"], "failed")
         self.assertEqual(actor_result["completion_count"], 1)
+
+    def test_http_inference_preserves_post_across_same_origin_303(self):
+        self.fake_service.redirect_once = True
+        _, submitted = request_json(
+            "POST",
+            f"{self.actors[0][2]}/v1/turns",
+            {"turn_id": "turn-redirect", "payload": {"prompt": "redirect"}},
+        )
+        terminal = self.wait_terminal(submitted["request_id"])
+        self.assertEqual(terminal["status"], "completed")
+        self.assertEqual(len(self.fake_service.requests), 1)
+        self.assertEqual(self.fake_service.requests[0]["body"]["prompt"], "redirect")
 
 
 if __name__ == "__main__":

@@ -13,5 +13,7 @@ COPY --from=envoy /usr/local/bin/envoy /usr/local/bin/envoy
 COPY guides/no-kubernetes-deployment/router/epp/config.yaml /opt/llmd-topology1/epp-config.yaml
 COPY guides/no-kubernetes-deployment/router/envoy/envoy.yaml /opt/llmd-topology1/envoy.yaml
 
+RUN ln -sf "$(command -v python3)" /usr/local/bin/python
+
 ENTRYPOINT []
 CMD []

@@ -32,6 +32,13 @@ spec:
             - --inference-url=${POC_INFERENCE_URL}
             - --inference-model=${POC_INFERENCE_MODEL}
             - --inference-timeout=${POC_INFERENCE_TIMEOUT}
+          env:
+            - name: POC_INFERENCE_HEADERS_JSON
+              valueFrom:
+                secretKeyRef:
+                  name: inference-auth
+                  key: headers.json
+                  optional: true
           ports:
             - name: http
               containerPort: 8080

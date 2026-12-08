@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sqlite3
 import threading
 import time
@@ -25,6 +26,7 @@ class BrokerStore:
         inference_url: str | None = None,
         inference_model: str = "Qwen/Qwen3-1.7B",
         inference_timeout: float = 180,
+        inference_headers: dict[str, str] | None = None,
     ):
         Path(database).parent.mkdir(parents=True, exist_ok=True)
         self._connection = sqlite3.connect(database, check_same_thread=False)
@@ -33,6 +35,7 @@ class BrokerStore:
         self._inference_url = (inference_url or "").strip() or None
         self._inference_model = inference_model
         self._inference_timeout = inference_timeout
+        self._inference_headers = dict(inference_headers or {})
         self._workers: list[threading.Thread] = []
         self._closed = False
         with self._connection:
@@ -176,7 +179,8 @@ class BrokerStore:
                 self._inference_url or "",
                 request_body,
                 timeout=self._inference_timeout,
-                headers={"X-Request-Id": request_id},
+                headers=self._inference_headers | {"X-Request-Id": request_id},
+                preserve_method_redirects=True,
             )
             choices = response.get("choices") or []
             if not choices:
@@ -297,11 +301,23 @@ def main() -> None:
     parser.add_argument("--inference-model", default="Qwen/Qwen3-1.7B")
     parser.add_argument("--inference-timeout", type=float, default=180)
     args = parser.parse_args()
+    try:
+        inference_headers = json.loads(
+            os.environ.get("POC_INFERENCE_HEADERS_JSON", "{}")
+        )
+    except json.JSONDecodeError as error:
+        parser.error(f"POC_INFERENCE_HEADERS_JSON is not valid JSON: {error}")
+    if not isinstance(inference_headers, dict) or not all(
+        isinstance(key, str) and isinstance(value, str)
+        for key, value in inference_headers.items()
+    ):
+        parser.error("POC_INFERENCE_HEADERS_JSON must be an object of string values")
     store = BrokerStore(
         args.database,
         inference_url=args.inference_url,
         inference_model=args.inference_model,
         inference_timeout=args.inference_timeout,
+        inference_headers=inference_headers,
     )
     server = make_server(args.host, args.port, store)
     try:

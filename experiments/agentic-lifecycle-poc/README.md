@@ -136,8 +136,9 @@ or production cost measurements.
 
 The `Agentic Topology 1 Modal Image` GitHub workflow builds a Linux/AMD64 image
 containing pinned vLLM, llm-d EPP, and Envoy binaries. The build uses GitHub
-Actions layer caching and publishes commit and branch tags to
-`ghcr.io/tryambak2019/llm-d-agentic-topology1`.
+Actions layer caching, publishes commit and branch tags to
+`ghcr.io/tryambak2019/llm-d-agentic-topology1`, signs the immutable digest with
+keyless cosign, and uploads the digest reference as a workflow artifact.
 
 `scripts/run-topology1-modal.sh` follows the same bounded validation pattern as
 the fixed-slot recovery harness: resolve the GitHub image to an immutable
@@ -148,8 +149,13 @@ containers. The default GPU is an NVIDIA L4.
 ```bash
 cd experiments/agentic-lifecycle-poc
 scripts/run-topology1-modal.sh status
+scripts/run-topology1-modal.sh deploy-endpoint
 scripts/run-topology1-modal.sh all L4
 ```
+
+The Modal definition accepts only an `image@sha256:<digest>` reference. Modal
+imports that GitHub-built runtime; it does not install or assemble the vLLM,
+EPP, or Envoy runtime locally.
 
 The Modal validation sends five live requests through Envoy, the llm-d EPP,
 and vLLM. It establishes that the no-Kubernetes inference route runs on the

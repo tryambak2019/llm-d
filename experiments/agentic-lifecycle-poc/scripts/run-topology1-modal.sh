@@ -5,7 +5,7 @@ set -euo pipefail
 
 readonly root="$(cd "$(dirname "$0")/.." && pwd)"
 readonly repository_root="$(git -C "$root" rev-parse --show-toplevel)"
-readonly expected_branch='poc/agentic-lifecycle'
+readonly expected_branch='poc/llm-d-agentic-lifecycle'
 readonly github_repo="${GITHUB_REPOSITORY:-tryambak2019/llm-d}"
 readonly workflow_file='agentic-topology1-modal-image.yaml'
 readonly image_repo="${LLMD_TOPOLOGY1_IMAGE_REPO:-ghcr.io/tryambak2019/llm-d-agentic-topology1}"
@@ -22,6 +22,7 @@ Usage:
   scripts/run-topology1-modal.sh status
   scripts/run-topology1-modal.sh wait-image
   scripts/run-topology1-modal.sh stage
+  scripts/run-topology1-modal.sh deploy-endpoint
   scripts/run-topology1-modal.sh validate [GPU]
   scripts/run-topology1-modal.sh all [GPU]
   scripts/run-topology1-modal.sh get-results [LOCAL_DIRECTORY]
@@ -30,6 +31,7 @@ Commands:
   status       Show the latest matching GitHub image run without waiting.
   wait-image   Wait for that run and print its immutable Linux/AMD64 image ref.
   stage        Wait for the image, then cache the pinned model on CPU storage.
+  deploy-endpoint  Deploy the private endpoint from the immutable image digest.
   validate     Run five requests through Envoy, the llm-d EPP, and vLLM.
   all          Wait, stage, validate on a GPU, then download the evidence.
   get-results  Download persistent evidence without allocating a GPU.
@@ -160,6 +162,13 @@ stage_model() {
     "${modal[@]}" run "$modal_app::stage")
 }
 
+deploy_endpoint() {
+  local image_ref=$1
+  printf 'Deploying private endpoint from %s\n' "$image_ref" >&2
+  (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$image_ref" \
+    "${modal[@]}" deploy "$modal_app")
+}
+
 run_validation() {
   local image_ref=$1 requested_gpu=$2
   printf 'Running live llm-d routing validation on %s with %s\n' \
@@ -199,6 +208,12 @@ case "$mode" in
     ensure_modal_auth
     image_ref=$(resolve_image)
     stage_model "$image_ref"
+    ;;
+  deploy-endpoint)
+    [[ $# -eq 1 ]] || fail 'deploy-endpoint takes no arguments'
+    ensure_modal_auth
+    image_ref=$(resolve_image)
+    deploy_endpoint "$image_ref"
     ;;
   validate)
     [[ $# -le 2 ]] || fail 'validate accepts at most one GPU argument'
