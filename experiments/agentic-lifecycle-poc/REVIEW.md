@@ -1,22 +1,28 @@
-# Lifecycle test with five actors
+# Lifecycle test with five actors and real llm-d inference
 
-- **Methods:** Always-on and Wake on completion
-- **Repetitions per method:** 3
+- **Methods:** Always-on and Wake-on-completion
+- **Repetitions per method:** 1 paired run
 - **Actors per test:** 5
-- **Mock inference wait:** 2 seconds
+- **Inference route:** Envoy → llm-d EPP → vLLM
+- **Model:** Qwen/Qwen3-1.7B at a pinned revision
+- **Accelerator:** 1 NVIDIA L4 on Modal
+- **Measurement condition:** Endpoint warmed before the test
 
-## Total running time for all actors
+## Worker use versus time to finish
 
-![Total running time for all actors using each method across three tests.](artifacts/five-actor/actor-worker-seconds.svg)
+![Comparison of the Always-on and Wake-on-completion critical paths, actor-active timelines, actor-worker time consumed, and time until all five actors finished.](artifacts/modal-topology1-actors/topology1-resource-latency-tradeoff.svg)
 
-Each bar adds the running time of all five actors in that test.
+## Demonstrated
 
-## End-to-end completion time
+- Topology 1 completed with live llm-d inference.
+- Agent Substrate → Envoy → EPP → vLLM integration validated.
+- Actors suspended during inference and resumed when results were ready.
 
-![End-to-end completion time for the two methods across three tests.](artifacts/five-actor/application-latency.svg)
+## Out of scope
 
-## Next test: real inference
-
-![Empty chart reserved for end-to-end completion time with real inference. No data has been collected; a GPU or TPU is required.](artifacts/five-actor/real-inference-placeholder.svg)
+- GPU savings, utilization, energy, or cost reduction
+- HBM usage, KV-cache placement, demotion, or prefetch effects
+- Throughput, TTFT, or statistically stable latency estimates
+- Cold-start behavior, production resilience, or production readiness
 
 For detailed measurements and methodology, see [RESULTS.md](RESULTS.md).

@@ -1,0 +1,194 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1175" viewBox="0 0 1100 1175">
+  <rect width="100%" height="100%" fill="white"/>
+  <style>
+    text{font-family:system-ui,-apple-system,sans-serif;fill:#172033}
+    .grid{stroke:#d9dee8;stroke-width:1}
+    .axis{stroke:#465166;stroke-width:1.5}
+    .value{font-size:14px;font-weight:650}
+    .tick{font-size:13px}
+    .label{font-size:14px}
+    .title{font-size:22px;font-weight:650}
+    .panel-title{font-size:18px;font-weight:650}
+    .subtitle{font-size:13px;fill:#596579}
+    .legend{font-size:14px}
+    .example-title{font-size:16px;font-weight:650}
+    .equation{font-size:15px}
+    .track{fill:#eef1f6;stroke:#c8cfda;stroke-width:1}
+    .diagram-label{font-size:12px}
+    .calculation{font-size:11.5px}
+    .phase{font-size:11px;font-weight:600}
+  </style>
+
+  <text class="title" x="550" y="30" text-anchor="middle">Worker use versus time to finish</text>
+
+  <rect x="370" y="67" width="16" height="16" fill="#2563eb" rx="2"/>
+  <text class="legend" x="393" y="80">Wake-on-completion</text>
+  <rect x="575" y="67" width="16" height="16" fill="#f97316" rx="2"/>
+  <text class="legend" x="598" y="80">Always-on</text>
+
+  <!-- Summary bar charts are presented last. -->
+  <g transform="translate(0 610)">
+  <text class="panel-title" x="295" y="112" text-anchor="middle">Actor-worker time consumed</text>
+
+  <line class="grid" x1="70" y1="440" x2="520" y2="440"/>
+  <line class="grid" x1="70" y1="373.33" x2="520" y2="373.33"/>
+  <line class="grid" x1="70" y1="306.67" x2="520" y2="306.67"/>
+  <line class="grid" x1="70" y1="240" x2="520" y2="240"/>
+  <line class="grid" x1="70" y1="173.33" x2="520" y2="173.33"/>
+  <text class="tick" x="60" y="444" text-anchor="end">0</text>
+  <text class="tick" x="60" y="377.33" text-anchor="end">1</text>
+  <text class="tick" x="60" y="310.67" text-anchor="end">2</text>
+  <text class="tick" x="60" y="244" text-anchor="end">3</text>
+  <text class="tick" x="60" y="177.33" text-anchor="end">4</text>
+  <line class="axis" x1="70" y1="140" x2="70" y2="440"/>
+  <line class="axis" x1="70" y1="440" x2="520" y2="440"/>
+  <text class="label" x="20" y="290" text-anchor="middle" transform="rotate(-90 20 290)">Actor-worker time consumed (actor-seconds)</text>
+
+  <rect x="160" y="257.15" width="90" height="182.85" fill="#2563eb" rx="2"/>
+  <text class="value" x="205" y="248" text-anchor="middle">2.743</text>
+  <rect x="340" y="177.56" width="90" height="262.44" fill="#f97316" rx="2"/>
+  <text class="value" x="385" y="168" text-anchor="middle">3.937</text>
+  <text class="tick" x="205" y="470" text-anchor="middle">Wake-on-completion</text>
+  <text class="tick" x="385" y="470" text-anchor="middle">Always-on</text>
+
+  <text class="panel-title" x="845" y="112" text-anchor="middle">Time until all actors finished</text>
+
+  <line class="grid" x1="620" y1="440" x2="1070" y2="440"/>
+  <line class="grid" x1="620" y1="365" x2="1070" y2="365"/>
+  <line class="grid" x1="620" y1="290" x2="1070" y2="290"/>
+  <line class="grid" x1="620" y1="215" x2="1070" y2="215"/>
+  <line class="grid" x1="620" y1="140" x2="1070" y2="140"/>
+  <text class="tick" x="610" y="444" text-anchor="end">0.0</text>
+  <text class="tick" x="610" y="369" text-anchor="end">0.7</text>
+  <text class="tick" x="610" y="294" text-anchor="end">1.4</text>
+  <text class="tick" x="610" y="219" text-anchor="end">2.1</text>
+  <text class="tick" x="610" y="144" text-anchor="end">2.8</text>
+  <line class="axis" x1="620" y1="140" x2="620" y2="440"/>
+  <line class="axis" x1="620" y1="440" x2="1070" y2="440"/>
+  <text class="label" x="570" y="290" text-anchor="middle" transform="rotate(-90 570 290)">Elapsed test duration (seconds)</text>
+
+  <rect x="710" y="183.10" width="90" height="256.90" fill="#2563eb" rx="2"/>
+  <text class="value" x="755" y="174" text-anchor="middle">2.398</text>
+  <rect x="890" y="347.60" width="90" height="92.40" fill="#f97316" rx="2"/>
+  <text class="value" x="935" y="338" text-anchor="middle">0.862</text>
+  <text class="tick" x="755" y="470" text-anchor="middle">Wake-on-completion</text>
+  <text class="tick" x="935" y="470" text-anchor="middle">Always-on</text>
+
+  <line x1="550" y1="102" x2="550" y2="490" stroke="#d9dee8" stroke-width="1"/>
+  </g>
+
+  <!-- Measured actor timelines follow the policy explanation. -->
+  <g transform="translate(0 -220)">
+  <!-- Wake-on-completion timeline -->
+  <rect x="40" y="530" width="500" height="350" fill="#f8fafc" stroke="#d9dee8" rx="6"/>
+  <text class="example-title" x="290" y="558" text-anchor="middle">Wake-on-completion</text>
+  <text class="subtitle" x="290" y="578" text-anchor="middle">Actors release their workers during the inference wait</text>
+
+  <text class="diagram-label" x="60" y="610">Test start</text>
+  <rect class="track" x="155" y="596" width="300" height="18" rx="2"/>
+  <rect x="155" y="596" width="300" height="18" fill="#d7dce5" stroke="#aab3c2" rx="2"/>
+  <text class="diagram-label" x="305" y="610" text-anchor="middle">2.398 s</text>
+  <text class="diagram-label" x="465" y="610">All complete</text>
+
+  <text class="diagram-label" x="60" y="642">Actor 1 active</text>
+  <rect class="track" x="155" y="628" width="300" height="18" rx="2"/>
+  <rect x="155" y="628" width="62.1" height="18" fill="#2563eb" rx="2"/>
+  <text class="diagram-label" x="225" y="642">0.496 s</text>
+
+  <text class="diagram-label" x="60" y="674">Actor 2 active</text>
+  <rect class="track" x="155" y="660" width="300" height="18" rx="2"/>
+  <rect x="155" y="660" width="78.0" height="18" fill="#2563eb" rx="2"/>
+  <text class="diagram-label" x="241" y="674">0.623 s</text>
+
+  <text class="diagram-label" x="60" y="706">Actor 3 active</text>
+  <rect class="track" x="155" y="692" width="300" height="18" rx="2"/>
+  <rect x="155" y="692" width="48.4" height="18" fill="#2563eb" rx="2"/>
+  <text class="diagram-label" x="211" y="706">0.387 s</text>
+
+  <text class="diagram-label" x="60" y="738">Actor 4 active</text>
+  <rect class="track" x="155" y="724" width="300" height="18" rx="2"/>
+  <rect x="155" y="724" width="81.6" height="18" fill="#2563eb" rx="2"/>
+  <text class="diagram-label" x="244" y="738">0.652 s</text>
+
+  <text class="diagram-label" x="60" y="770">Actor 5 active</text>
+  <rect class="track" x="155" y="756" width="300" height="18" rx="2"/>
+  <rect x="155" y="756" width="73.0" height="18" fill="#2563eb" rx="2"/>
+  <text class="diagram-label" x="236" y="770">0.584 s</text>
+
+  <text class="calculation" x="290" y="806" text-anchor="middle">Added active time: 0.496 + 0.623 + 0.387 + 0.652 + 0.584 ≈ 2.743 actor-s</text>
+  <text class="calculation" x="290" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 2.398 s</text>
+
+  <!-- Always-on timeline; same 2.398-second scale as the left panel -->
+  <rect x="560" y="530" width="500" height="350" fill="#f8fafc" stroke="#d9dee8" rx="6"/>
+  <text class="example-title" x="810" y="558" text-anchor="middle">Always-on</text>
+  <text class="subtitle" x="810" y="578" text-anchor="middle">Actors keep their workers while inference completes</text>
+
+  <text class="diagram-label" x="580" y="610">Test start</text>
+  <rect class="track" x="675" y="596" width="300" height="18" rx="2"/>
+  <rect x="675" y="596" width="107.9" height="18" fill="#d7dce5" stroke="#aab3c2" rx="2"/>
+  <text class="diagram-label" x="729" y="610" text-anchor="middle">0.862 s</text>
+  <text class="diagram-label" x="791" y="610">All complete</text>
+
+  <text class="diagram-label" x="580" y="642">Actor 1 active</text>
+  <rect class="track" x="675" y="628" width="300" height="18" rx="2"/>
+  <rect x="675" y="628" width="89.6" height="18" fill="#f97316" rx="2"/>
+  <text class="diagram-label" x="772" y="642">0.716 s</text>
+
+  <text class="diagram-label" x="580" y="674">Actor 2 active</text>
+  <rect class="track" x="675" y="660" width="300" height="18" rx="2"/>
+  <rect x="675" y="660" width="95.9" height="18" fill="#f97316" rx="2"/>
+  <text class="diagram-label" x="779" y="674">0.767 s</text>
+
+  <text class="diagram-label" x="580" y="706">Actor 3 active</text>
+  <rect class="track" x="675" y="692" width="300" height="18" rx="2"/>
+  <rect x="675" y="692" width="101.9" height="18" fill="#f97316" rx="2"/>
+  <text class="diagram-label" x="785" y="706">0.814 s</text>
+
+  <text class="diagram-label" x="580" y="738">Actor 4 active</text>
+  <rect class="track" x="675" y="724" width="300" height="18" rx="2"/>
+  <rect x="675" y="724" width="101.7" height="18" fill="#f97316" rx="2"/>
+  <text class="diagram-label" x="785" y="738">0.813 s</text>
+
+  <text class="diagram-label" x="580" y="770">Actor 5 active</text>
+  <rect class="track" x="675" y="756" width="300" height="18" rx="2"/>
+  <rect x="675" y="756" width="103.4" height="18" fill="#f97316" rx="2"/>
+  <text class="diagram-label" x="787" y="770">0.826 s</text>
+
+  <text class="calculation" x="810" y="806" text-anchor="middle">Added active time: 0.716 + 0.767 + 0.814 + 0.813 + 0.826 ≈ 3.937 actor-s</text>
+  <text class="calculation" x="810" y="838" text-anchor="middle">Elapsed test time: Test start → All five turns complete = 0.862 s</text>
+  </g>
+
+  <!-- Conceptual critical paths explain the elapsed-time difference. -->
+  <g transform="translate(0 -830)">
+  <rect x="70" y="925" width="960" height="170" fill="#f8fafc" stroke="#d9dee8" rx="6"/>
+  <text class="example-title" x="550" y="953" text-anchor="middle">Why Wake-on-completion took longer</text>
+
+  <text class="label" x="90" y="1013">Always-on</text>
+  <rect x="240" y="990" width="125" height="34" fill="#ffedd5" stroke="#f97316" rx="3"/>
+  <text class="phase" x="302.5" y="1011" text-anchor="middle">Resume + submit</text>
+  <text class="label" x="372" y="1013">→</text>
+  <rect x="390" y="990" width="160" height="34" fill="#ffedd5" stroke="#f97316" rx="3"/>
+  <text class="phase" x="470" y="1011" text-anchor="middle">Inference wait</text>
+  <text class="label" x="557" y="1013">→</text>
+  <rect x="575" y="990" width="125" height="34" fill="#ffedd5" stroke="#f97316" rx="3"/>
+  <text class="phase" x="637.5" y="1011" text-anchor="middle">Apply result</text>
+
+  <text class="label" x="90" y="1063">Wake-on-completion</text>
+  <rect x="240" y="1040" width="110" height="34" fill="#dbeafe" stroke="#2563eb" rx="3"/>
+  <text class="phase" x="295" y="1061" text-anchor="middle">Resume + submit</text>
+  <text class="label" x="355" y="1063">→</text>
+  <rect x="373" y="1040" width="225" height="34" fill="#dbeafe" stroke="#2563eb" rx="3"/>
+  <text class="phase" x="485.5" y="1061" text-anchor="middle">Inference wait ∥ checkpoint/suspend</text>
+  <text class="label" x="603" y="1063">→</text>
+  <rect x="621" y="1040" width="78" height="34" fill="#dbeafe" stroke="#2563eb" rx="3"/>
+  <text class="phase" x="660" y="1061" text-anchor="middle">Notify</text>
+  <text class="label" x="704" y="1063">→</text>
+  <rect x="722" y="1040" width="120" height="34" fill="#dbeafe" stroke="#2563eb" rx="3"/>
+  <text class="phase" x="782" y="1061" text-anchor="middle">Restore/resume</text>
+  <text class="label" x="847" y="1063">→</text>
+  <rect x="865" y="1040" width="105" height="34" fill="#dbeafe" stroke="#2563eb" rx="3"/>
+  <text class="phase" x="917.5" y="1061" text-anchor="middle">Apply result</text>
+  </g>
+
+  <text class="subtitle" x="550" y="1155" text-anchor="middle">Sources: artifacts/modal-topology1-actors/trial-manifest.json and comparison.json</text>
+</svg>
