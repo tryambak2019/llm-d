@@ -6,6 +6,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlparse
 
 from poc.actor import ActorService
 from poc.actor import make_server as make_actor_server
@@ -13,6 +14,7 @@ from poc.broker import BrokerStore
 from poc.broker import make_server as make_broker_server
 from poc.fake_inference import FakeInferenceService
 from poc.fake_inference import make_server as make_fake_inference_server
+from poc.experiment import build_completion_evidence
 from poc.httpjson import HTTPStatusError, request_json
 
 
@@ -36,12 +38,14 @@ class ProtocolTest(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.TemporaryDirectory()
         root = Path(self.tempdir.name)
-        self.broker_store = BrokerStore(str(root / "broker.sqlite"))
+        self.broker_database = str(root / "broker.sqlite")
+        self.actor_database = str(root / "actor.sqlite")
+        self.broker_store = BrokerStore(self.broker_database)
         self.broker_server = make_broker_server("127.0.0.1", 0, self.broker_store)
         self.broker_context = RunningServer(self.broker_server)
         self.broker_url = self.broker_context.__enter__()
         self.actor_service = ActorService(
-            str(root / "actor.sqlite"), self.broker_url, "test-space", "agent-1"
+            self.actor_database, self.broker_url, "test-space", "agent-1"
         )
         self.actor_server = make_actor_server("127.0.0.1", 0, self.actor_service)
         self.actor_context = RunningServer(self.actor_server)
@@ -61,6 +65,30 @@ class ProtocolTest(unittest.TestCase):
             {"turn_id": "turn-1", "delay_ms": delay_ms, "payload": {"prompt": "hello"}},
         )
         return result
+
+    def restart_broker(self):
+        port = urlparse(self.broker_url).port
+        self.broker_context.__exit__(None, None, None)
+        self.broker_store.close()
+        self.broker_store = BrokerStore(self.broker_database)
+        self.broker_server = make_broker_server(
+            "127.0.0.1", port, self.broker_store
+        )
+        self.broker_context = RunningServer(self.broker_server)
+        self.broker_url = self.broker_context.__enter__()
+
+    def restart_actor(self):
+        port = urlparse(self.actor_url).port
+        self.actor_context.__exit__(None, None, None)
+        self.actor_service.close()
+        self.actor_service = ActorService(
+            self.actor_database, self.broker_url, "test-space", "agent-1"
+        )
+        self.actor_server = make_actor_server(
+            "127.0.0.1", port, self.actor_service
+        )
+        self.actor_context = RunningServer(self.actor_server)
+        self.actor_url = self.actor_context.__enter__()
 
     def test_completion_is_exactly_once_under_duplicate_notification(self):
         submitted = self.submit()
@@ -118,6 +146,71 @@ class ProtocolTest(unittest.TestCase):
         second = self.submit()
         self.assertEqual(first["request_id"], second["request_id"])
         self.assertTrue(second["duplicate"])
+
+    def test_committed_result_and_turn_survive_restarts_before_notification(self):
+        submitted = self.submit()
+        _, terminal = request_json(
+            "GET", f"{self.broker_url}/v1/requests/{submitted['request_id']}"
+        )
+        self.assertEqual(terminal["status"], "completed")
+
+        self.restart_broker()
+        self.restart_actor()
+
+        notification = {
+            "request_id": submitted["request_id"],
+            "generation": submitted["generation"],
+        }
+        _, completed = request_json(
+            "POST", f"{self.actor_url}/v1/completions", notification
+        )
+        _, duplicate = request_json(
+            "POST", f"{self.actor_url}/v1/completions", notification
+        )
+        self.assertEqual(completed["status"], "completed")
+        self.assertEqual(completed["completion_count"], 1)
+        self.assertFalse(completed["duplicate"])
+        self.assertEqual(duplicate["completion_count"], 1)
+        self.assertTrue(duplicate["duplicate"])
+
+    def test_completion_evidence_contains_terminal_turns_and_duplicate_counts(self):
+        submitted = [
+            {
+                "actor": "agent-1",
+                "turn_id": "turn-1",
+                "request_id": "request-1",
+                "generation": 1,
+                "status": "pending",
+                "completion_count": 0,
+            }
+        ]
+        responses = [
+            [
+                {
+                    "status": "completed",
+                    "completion_count": 1,
+                    "duplicate": False,
+                    "result": {"output": "done"},
+                },
+                {
+                    "status": "completed",
+                    "completion_count": 1,
+                    "duplicate": True,
+                    "result": {"output": "done"},
+                },
+            ]
+        ]
+        turns, evidence = build_completion_evidence(submitted, responses)
+        self.assertEqual(turns[0]["status"], "completed")
+        self.assertEqual(turns[0]["completion_count"], 1)
+        self.assertTrue(turns[0]["result_present"])
+        self.assertEqual(turns[0]["notification_attempts"], 2)
+        self.assertEqual(turns[0]["duplicate_notifications"], 1)
+        self.assertEqual(evidence["successful_turns"], 1)
+        self.assertEqual(evidence["retrieved_results"], 1)
+        self.assertEqual(evidence["notification_attempts"], 2)
+        self.assertEqual(evidence["duplicate_notifications"], 1)
+        self.assertEqual(evidence["duplicate_application_completions"], 0)
 
 
 class HTTPInferenceProtocolTest(unittest.TestCase):

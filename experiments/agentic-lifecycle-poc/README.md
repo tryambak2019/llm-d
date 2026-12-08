@@ -41,9 +41,12 @@ python3 -m unittest discover -s tests -v
 ```
 
 The local tests prove commit-before-notify enforcement, idempotent submission,
-exactly-once application completion under duplicate notification, and five
-concurrent actors using an OpenAI-compatible fake inference endpoint. They do
-not prove Substrate suspend or resume behavior.
+exactly-once application completion under duplicate notification, recovery of
+committed broker and actor state across process restarts before notification,
+and five concurrent actors using an OpenAI-compatible fake inference endpoint.
+They do not prove Substrate suspend or resume behavior or durable notification
+delivery: the experiment controller currently observes committed results and
+drives completion callbacks.
 
 The fake endpoint can also replace the timer backend in the real local
 Substrate deployment without allocating a GPU:
@@ -59,6 +62,7 @@ PYTHONPATH=. python3 -m poc.experiment \
   --delay-ms 0 \
   --ate-cli /path/to/substrate/bin/kubectl-ate \
   --inference-description "OpenAI-compatible local fake endpoint; no LLM and no GPU" \
+  --duplicate-notifications \
   --output-dir artifacts/local-fake-five-actor
 ```
 
@@ -105,6 +109,11 @@ API-server replica. Total actor running time is the interval from a committed
 `running` transition to the next committed non-running transition, summed
 across the actors in a trial. Resume and
 suspend transition time is reported separately as lifecycle overhead.
+Each trial also stores terminal per-turn state and aggregate evidence counts for
+unique requests, terminal and successful turns, notification attempts,
+retrieved results, duplicate notifications, and duplicate application
+completions. The manifest labels the completion delivery as controller-driven;
+it does not claim a durable notifier.
 
 ```bash
 PYTHONPATH=. python3 -m poc.experiment \

@@ -146,12 +146,24 @@ def write_csv(result: dict[str, object], output: TextIO) -> None:
         "application_latency_seconds",
         "actor_worker_seconds",
         "lifecycle_overhead_seconds",
+        "successful_turns",
+        "failed_turns",
+        "retrieved_results",
+        "notification_attempts",
+        "duplicate_notifications",
+        "duplicate_application_completions",
         "valid",
     ]
     writer = csv.DictWriter(output, fieldnames=fields)
     writer.writeheader()
     for trial in result["trials"]:
-        writer.writerow({field: trial.get(field) for field in fields})
+        evidence = trial.get("evidence", {})
+        writer.writerow(
+            {
+                field: trial.get(field, evidence.get(field))
+                for field in fields
+            }
+        )
 
 
 def main() -> None:

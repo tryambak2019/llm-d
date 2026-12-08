@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import io
 import json
 import unittest
 from datetime import datetime, timezone
 
-from poc.telemetry import load_events, parse_event_line, summarize_trial
+from poc.telemetry import load_events, parse_event_line, summarize_trial, write_csv
 
 
 def line(at: str, actor: str, state: str, operation: str) -> str:
@@ -57,6 +58,35 @@ class TelemetryTest(unittest.TestCase):
             datetime(2026, 1, 1, 0, 0, 5, tzinfo=timezone.utc),
         )
         self.assertFalse(summary["valid"])
+
+    def test_writes_nested_completion_evidence_to_csv(self):
+        output = io.StringIO()
+        write_csv(
+            {
+                "trials": [
+                    {
+                        "repetition": 1,
+                        "arm": "completion-wake",
+                        "actor_count": 1,
+                        "evidence": {
+                            "successful_turns": 1,
+                            "failed_turns": 0,
+                            "retrieved_results": 1,
+                            "notification_attempts": 2,
+                            "duplicate_notifications": 1,
+                            "duplicate_application_completions": 0,
+                        },
+                        "valid": True,
+                    }
+                ]
+            },
+            output,
+        )
+        rows = output.getvalue().splitlines()
+        self.assertIn("successful_turns", rows[0])
+        self.assertIn("notification_attempts", rows[0])
+        self.assertIn("completion-wake", rows[1])
+        self.assertIn(",1,0,1,2,1,0,True", rows[1])
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import URLError
 
+from .events import emit
 from .httpjson import request_json
 from .telemetry import analyze, load_events, write_csv
 
@@ -105,6 +106,65 @@ def wait_for_results(
         list(executor.map(wait_one, submitted))
 
 
+def build_completion_evidence(
+    submitted: list[dict[str, object]],
+    notification_responses: list[list[dict[str, object]]],
+) -> tuple[list[dict[str, object]], dict[str, int]]:
+    """Return serializable trial evidence from terminal notification responses."""
+    if len(submitted) != len(notification_responses):
+        raise ValueError(
+            "submitted turns and notification responses must have equal length"
+        )
+
+    completed_turns = []
+    all_responses = []
+    for turn, responses in zip(submitted, notification_responses):
+        if not responses:
+            raise ValueError(f"turn has no notification response: {turn['turn_id']}")
+        all_responses.extend(responses)
+        terminal = responses[-1]
+        completed_turns.append(
+            {
+                "actor": turn["actor"],
+                "turn_id": turn["turn_id"],
+                "request_id": turn["request_id"],
+                "generation": turn["generation"],
+                "status": terminal["status"],
+                "completion_count": terminal["completion_count"],
+                "result_present": "result" in terminal,
+                "notification_attempts": len(responses),
+                "duplicate_notifications": sum(
+                    bool(response["duplicate"]) for response in responses
+                ),
+            }
+        )
+
+    request_ids = [str(turn["request_id"]) for turn in completed_turns]
+    completion_counts = [int(turn["completion_count"]) for turn in completed_turns]
+    evidence = {
+        "submitted_turns": len(submitted),
+        "unique_request_ids": len(set(request_ids)),
+        "terminal_turns": sum(
+            turn["status"] in {"completed", "failed"} for turn in completed_turns
+        ),
+        "successful_turns": sum(
+            turn["status"] == "completed" for turn in completed_turns
+        ),
+        "failed_turns": sum(turn["status"] == "failed" for turn in completed_turns),
+        "retrieved_results": sum(
+            bool(turn["result_present"]) for turn in completed_turns
+        ),
+        "notification_attempts": len(all_responses),
+        "duplicate_notifications": sum(
+            bool(response["duplicate"]) for response in all_responses
+        ),
+        "duplicate_application_completions": sum(
+            max(0, count - 1) for count in completion_counts
+        ),
+    }
+    return completed_turns, evidence
+
+
 def run_trial(
     arm: str,
     repetition: int,
@@ -116,6 +176,7 @@ def run_trial(
     ate_cli: str,
     context: str,
     atespace: str,
+    duplicate_notifications: bool = False,
 ) -> dict[str, object]:
     suspend_all(ate_cli, context, atespace, actors)
     started_at = now()
@@ -145,26 +206,44 @@ def run_trial(
 
     wait_for_results(broker_url, submitted, poll_ms)
 
-    def notify(turn: dict[str, object]) -> dict[str, object]:
-        _, response = request_json(
-            "POST",
-            f"{actor_urls[turn['actor']]}/v1/completions",
-            {
-                "request_id": turn["request_id"],
-                "generation": turn["generation"],
-                "status": "completed",
-            },
-            timeout=30,
-        )
-        return response
+    def notify(turn: dict[str, object]) -> list[dict[str, object]]:
+        responses = []
+        attempts = 2 if duplicate_notifications else 1
+        for attempt in range(1, attempts + 1):
+            emit(
+                "notification_attempted",
+                "experiment-controller",
+                str(turn["request_id"]),
+                generation=turn["generation"],
+                attempt=attempt,
+            )
+            _, response = request_json(
+                "POST",
+                f"{actor_urls[turn['actor']]}/v1/completions",
+                {
+                    "request_id": turn["request_id"],
+                    "generation": turn["generation"],
+                    "status": "completed",
+                },
+                timeout=30,
+            )
+            responses.append(response)
+        return responses
 
     with ThreadPoolExecutor(max_workers=len(actors)) as executor:
-        completed = list(executor.map(notify, submitted))
+        notification_responses = list(executor.map(notify, submitted))
     application_completed_at = now()
+    completed, evidence = build_completion_evidence(submitted, notification_responses)
     if any(item["completion_count"] != 1 for item in completed):
         raise RuntimeError("a completion was not applied exactly once")
     if any(item["status"] != "completed" for item in completed):
         raise RuntimeError("one or more inference requests failed")
+    if evidence["unique_request_ids"] != len(actors):
+        raise RuntimeError("one or more actors shared a request ID")
+    if evidence["retrieved_results"] != len(actors):
+        raise RuntimeError("one or more actors did not retrieve a terminal result")
+    if evidence["duplicate_application_completions"] != 0:
+        raise RuntimeError("a duplicate application completion was observed")
 
     suspend_all(ate_cli, context, atespace, actors)
     ended_at = now()
@@ -180,7 +259,8 @@ def run_trial(
         "application_latency_seconds": round(
             (application_completed_at - started_at).total_seconds(), 6
         ),
-        "turns": submitted,
+        "turns": completed,
+        "evidence": evidence,
     }
 
 
@@ -231,6 +311,11 @@ def main() -> None:
     parser.add_argument("--repetitions", type=int, default=3)
     parser.add_argument("--delay-ms", type=int, default=2000)
     parser.add_argument("--poll-ms", type=int, default=25)
+    parser.add_argument(
+        "--duplicate-notifications",
+        action="store_true",
+        help="send every completion notification twice to exercise idempotency",
+    )
     parser.add_argument("--actor-port-base", type=int, default=8100)
     parser.add_argument("--broker-port", type=int, default=8181)
     parser.add_argument("--atespace", default="llm-d-agentic-poc")
@@ -308,6 +393,7 @@ def main() -> None:
                     args.ate_cli,
                     args.kube_context,
                     args.atespace,
+                    args.duplicate_notifications,
                 )
                 trials.append(trial)
                 print(
@@ -324,6 +410,8 @@ def main() -> None:
             "order": "alternating",
             "running_definition": "running state until next committed non-running transition",
             "inference": args.inference_description,
+            "notification_delivery": "experiment controller; not a durable notifier",
+            "duplicate_notifications": args.duplicate_notifications,
         },
         "trials": trials,
     }
