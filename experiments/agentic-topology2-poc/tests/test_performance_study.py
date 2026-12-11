@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from poc.metric_evidence import load_metric_samples, write_evidence
 from poc.performance_config import load_performance_config, validate_performance_config
+from poc.performance_report import metric_values
 from poc.performance_study import Study, make_prompt, percentile
 
 
@@ -77,6 +78,25 @@ class PerformanceStudyTest(unittest.TestCase):
                 evidence["gpu"]["utilization_gpu_percent"]["maximum"], 50.0
             )
             self.assertTrue((root / "metrics" / "vllm-timeseries.jsonl").exists())
+
+    def test_counter_delta_excludes_prometheus_created_timestamp(self):
+        samples = [
+            {
+                "metrics": {
+                    'vllm:prefix_cache_hits_total{engine="0"}': 10.0,
+                    'vllm:prefix_cache_hits_created{engine="0"}': 1_797_000_000.0,
+                }
+            },
+            {
+                "metrics": {
+                    'vllm:prefix_cache_hits_total{engine="0"}': 42.0,
+                    'vllm:prefix_cache_hits_created{engine="0"}': 1_797_000_000.0,
+                }
+            },
+        ]
+        self.assertEqual(
+            metric_values(samples, "vllm:prefix_cache_hits_total", "delta"), 32.0
+        )
 
 
 if __name__ == "__main__":

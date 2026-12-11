@@ -77,13 +77,13 @@ def phase_windows(requests: list[dict[str, Any]]) -> dict[str, tuple[float, floa
 
 
 def metric_values(
-    samples: list[dict[str, Any]], prefix: str, operation: str
+    samples: list[dict[str, Any]], metric_name: str, operation: str
 ) -> float | None:
     values = [
         float(value)
         for sample in samples
         for name, value in sample["metrics"].items()
-        if name.split("{", 1)[0].startswith(prefix)
+        if name.split("{", 1)[0] == metric_name
     ]
     if not values:
         return None
@@ -140,10 +140,10 @@ def phase_metrics(
                 selected_vllm, "vllm:num_requests_waiting", "maximum"
             ),
             "prefix_cache_queries_delta": metric_values(
-                selected_vllm, "vllm:prefix_cache_queries", "delta"
+                selected_vllm, "vllm:prefix_cache_queries_total", "delta"
             ),
             "prefix_cache_hits_delta": metric_values(
-                selected_vllm, "vllm:prefix_cache_hits", "delta"
+                selected_vllm, "vllm:prefix_cache_hits_total", "delta"
             ),
         }
     return evidence
