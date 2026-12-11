@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -195,6 +196,129 @@ def _tail(path: Path, lines: int = 80) -> list[str]:
     return path.read_text(errors="replace").splitlines()[-lines:]
 
 
+_PROMETHEUS_FAMILIES = (
+    "vllm:admission_rejections_total",
+    "vllm:generation_tokens_total",
+    "vllm:gpu_cache_usage_perc",
+    "vllm:gpu_prefix_cache_hit_rate",
+    "vllm:inter_token_latency_seconds",
+    "vllm:kv_block_idle_before_evict_seconds",
+    "vllm:kv_block_lifetime_seconds",
+    "vllm:kv_block_reuse_gap_seconds",
+    "vllm:kv_cache_usage_perc",
+    "vllm:num_preemptions_total",
+    "vllm:num_requests_running",
+    "vllm:num_requests_swapped",
+    "vllm:num_requests_waiting",
+    "vllm:prefix_cache_hits",
+    "vllm:prefix_cache_queries",
+    "vllm:prompt_tokens_total",
+    "vllm:request_generation_tokens",
+    "vllm:request_prompt_tokens",
+    "vllm:request_success_total",
+    "vllm:request_time_per_output_token_seconds",
+    "vllm:time_to_first_token_seconds",
+)
+
+
+def _selected_prometheus_samples(payload: str) -> dict[str, float]:
+    samples: dict[str, float] = {}
+    for line in payload.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.rsplit(None, 1)
+        if len(fields) != 2:
+            continue
+        series, raw_value = fields
+        name = series.split("{", 1)[0]
+        selected = any(
+            name == family or name.startswith(f"{family}_")
+            for family in _PROMETHEUS_FAMILIES
+        ) or "mfu" in name.lower()
+        if not selected:
+            continue
+        try:
+            value = float(raw_value)
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            samples[series] = value
+    return samples
+
+
+def _gpu_sample() -> dict[str, float]:
+    output = subprocess.run(
+        [
+            "nvidia-smi",
+            "--query-gpu=utilization.gpu,utilization.memory,memory.used,memory.total,power.draw",
+            "--format=csv,noheader,nounits",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    ).stdout.strip()
+    values = [value.strip() for value in output.split(",")]
+    names = (
+        "utilization_gpu_percent",
+        "utilization_memory_percent",
+        "memory_used_mib",
+        "memory_total_mib",
+        "power_draw_watts",
+    )
+    if len(values) != len(names):
+        raise ValueError("unexpected nvidia-smi sample")
+    return {name: float(value) for name, value in zip(names, values)}
+
+
+class _MetricsSampler:
+    def __init__(self, interval_seconds: float = 1.0) -> None:
+        self.interval_seconds = interval_seconds
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            started = time.monotonic()
+            errors = []
+            try:
+                vllm = _selected_prometheus_samples(
+                    _read_text("http://127.0.0.1:8000/metrics", timeout=3)
+                )
+            except (OSError, RuntimeError, ValueError) as error:
+                vllm = {}
+                errors.append(f"vllm:{type(error).__name__}")
+            try:
+                gpu = _gpu_sample()
+            except (OSError, subprocess.SubprocessError, ValueError) as error:
+                gpu = {}
+                errors.append(f"gpu:{type(error).__name__}")
+            print(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "event": "topology2_metric_sample",
+                        "wall_time": time.time(),
+                        "monotonic_ns": time.monotonic_ns(),
+                        "vllm": vllm,
+                        "gpu": gpu,
+                        "errors": errors,
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
+            remaining = self.interval_seconds - (time.monotonic() - started)
+            self._stop.wait(max(0.0, remaining))
+
+
 @app.function(
     image=runtime_image,
     volumes={MODEL_MOUNT: model_volume},
@@ -265,6 +389,8 @@ def _start_topology1_stack(
             "--enable-auto-tool-choice",
             "--tool-call-parser=hermes",
             "--reasoning-parser=qwen3",
+            "--kv-cache-metrics",
+            "--enable-mfu-metrics",
             "--shutdown-timeout=30",
         ],
         run_dir,
@@ -381,6 +507,8 @@ def serve_topology1() -> None:
     run_dir.mkdir(parents=True)
     processes: list[_Process] = []
     _start_topology1_stack(run_dir, processes, stream_logs=True)
+    metrics_sampler = _MetricsSampler()
+    metrics_sampler.start()
     print(
         json.dumps(
             {

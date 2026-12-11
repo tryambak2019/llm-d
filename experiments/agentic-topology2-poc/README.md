@@ -157,6 +157,34 @@ live and tail logs, it stops the Modal app by default on success or failure;
 set `TOPOLOGY2_STOP_MODAL_AFTER_RUN=0` only when deliberately retaining the
 deployment.
 
+## Opt-in performance study
+
+`performance-config.json` defines a separate, cost-bounded study. It does not
+change the P0 contract. The study enables vLLM's sampled KV-residency and MFU
+metrics, records one-second vLLM and `nvidia-smi` samples, runs ten alternating
+paired lifecycle repetitions, measures prefix reuse before and after cache
+pressure, and ramps concurrency for 1K, 4K, 8K, and 16K-token prompt targets.
+
+The app must already be deployed and the same live environment variables used
+by `run-live` must be present:
+
+```bash
+scripts/modal-runtime.sh run-performance
+```
+
+The command verifies structured metric samples after a small discovery load
+before continuing. The predeclared limit is one L4 for at most 3,600 GPU
+seconds and less than one dollar of GPU list-price exposure. Cleanup stops the
+app on success or failure. The evidence directory includes raw request results,
+vLLM and GPU time series, paired lifecycle data, and
+`performance-report.json`. Response text, endpoint credentials, and raw
+authorization headers are not recorded.
+
+Sessions-per-chip is reported as the maximum tested concurrency that remains
+below a one-percent request error rate and a p95 TTFT no more than twice the
+serial baseline for the same prompt target. This is an empirical L4 capacity
+result for the pinned model, not a general production sizing claim.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by

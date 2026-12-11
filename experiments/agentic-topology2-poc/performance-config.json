@@ -1,0 +1,34 @@
+{
+  "capacity": {
+    "baseline_requests": 10,
+    "concurrency": [1, 2, 4, 8, 16, 32],
+    "context_token_targets": [1024, 4096, 8192, 16384],
+    "error_rate_stop": 0.01,
+    "max_output_tokens": 128,
+    "p95_ttft_multiplier_stop": 2.0,
+    "waves": 2
+  },
+  "cost": {
+    "l4_usd_per_second": 0.000222,
+    "maximum_gpu_seconds": 3600,
+    "maximum_incremental_usd": 1.0
+  },
+  "discovery": {
+    "concurrency": [1, 2],
+    "context_token_target": 256,
+    "max_output_tokens": 16
+  },
+  "gpu": "L4",
+  "kv_cache": {
+    "context_token_target": 4096,
+    "max_output_tokens": 32,
+    "pressure_concurrency": 16,
+    "repetitions": 3,
+    "shared_prefix_ratios": [0.0, 0.5, 0.9]
+  },
+  "lifecycle_repetitions": 10,
+  "metrics_sample_seconds": 1.0,
+  "model": "Qwen/Qwen3-1.7B",
+  "request_timeout_seconds": 300,
+  "schema_version": 1
+}
