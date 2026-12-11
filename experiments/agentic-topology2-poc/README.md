@@ -207,6 +207,38 @@ gate decisions and aligned resource evidence. The fixed concurrency caps make
 this an admission-controlled capacity result, not an unbounded open-loop load
 test.
 
+## Bounded KV offload comparison
+
+`kv-offload-config.json` defines two sequential, isolated L4 arms. The
+`hbm-only` arm replays an exact 8K session prefix after 160K tokens of unique
+cache pressure. The `cpu-offload-prefetch` arm uses vLLM's native 20 GiB CPU
+KV tier, issues the same exact prefix as an explicit prefetch, and then measures
+the user replay. Run each arm only against its matching deployed endpoint:
+
+```bash
+scripts/modal-runtime.sh run-kv-offload-arm hbm-only
+scripts/modal-runtime.sh run-kv-offload-arm cpu-offload-prefetch
+python3 -m poc.kv_offload_report \
+  --baseline-dir <hbm-evidence> --offload-dir <offload-evidence> \
+  --output <comparison.json>
+```
+
+For live runs, invoke `poc.modal_proxy_run` with `uvx --from modal python`.
+It creates a disposable proxy token, scopes it only to `main`, passes it to the
+child process in memory, and deletes it in a `finally` block. Credentials are
+not copied into this harness or written to evidence.
+
+The gate requires metric evidence of both CPU-tier store and load traffic, no
+offload allocation failures, and lower median replay TTFT. It separately
+reports total prefetch-plus-replay time. Three repetitions are directional,
+not a production SLO sample. The connector is content-addressed automatic
+offload: the external lifecycle loop chooses when to request the stable prefix,
+but vLLM does not expose session-directed demotion through this route.
+
+Each arm is capped at 1,800 L4 seconds and $0.50 of declared GPU list-price
+exposure. Cleanup stops the Modal app even on failure, so the arms cannot keep
+separate GPU containers running accidentally.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by

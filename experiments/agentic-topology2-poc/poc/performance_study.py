@@ -69,11 +69,7 @@ def make_prompt(target_tokens: int, shared_ratio: float, request_id: str) -> str
     unique_word = words[digest[0] % len(words)]
     shared = max(0, min(target_tokens, round(target_tokens * shared_ratio)))
     unique = target_tokens - shared
-    return (
-        " shared" * shared
-        + f" request-{request_id}"
-        + (f" {unique_word}" * unique)
-    )
+    return " shared" * shared + f" request-{request_id}" + (f" {unique_word}" * unique)
 
 
 def stream_completion(

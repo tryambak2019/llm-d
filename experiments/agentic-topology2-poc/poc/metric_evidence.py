@@ -89,11 +89,15 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
                 "errors": sample.get("errors") or [],
             }
             vllm_output.write(
-                json.dumps(common | {"metrics": sample.get("vllm") or {}}, sort_keys=True)
+                json.dumps(
+                    common | {"metrics": sample.get("vllm") or {}}, sort_keys=True
+                )
                 + "\n"
             )
             gpu_output.write(
-                json.dumps(common | {"metrics": sample.get("gpu") or {}}, sort_keys=True)
+                json.dumps(
+                    common | {"metrics": sample.get("gpu") or {}}, sort_keys=True
+                )
                 + "\n"
             )
     evidence = summarize(samples)
@@ -109,7 +113,9 @@ def main() -> None:
     parser.add_argument("--log", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    print(json.dumps(write_evidence(args.log, args.output_dir), indent=2, sort_keys=True))
+    print(
+        json.dumps(write_evidence(args.log, args.output_dir), indent=2, sort_keys=True)
+    )
 
 
 if __name__ == "__main__":

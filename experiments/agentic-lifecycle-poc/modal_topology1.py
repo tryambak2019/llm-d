@@ -61,6 +61,7 @@ MODEL_MOUNT = Path("/models")
 MODEL_DIR = MODEL_MOUNT / "qwen3-1.7b"
 RESULTS_MOUNT = Path("/results")
 CONFIG_ROOT = Path("/opt/llmd-topology1")
+KV_OFFLOAD_BYTES = 20 * 1024**3
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
 if "@sha256:" not in REGISTRY_IMAGE:
@@ -202,10 +203,17 @@ _PROMETHEUS_FAMILIES = (
     "vllm:gpu_cache_usage_perc",
     "vllm:gpu_prefix_cache_hit_rate",
     "vllm:inter_token_latency_seconds",
+    "vllm:external_prefix_cache_hits_total",
+    "vllm:external_prefix_cache_queries_total",
     "vllm:kv_block_idle_before_evict_seconds",
     "vllm:kv_block_lifetime_seconds",
     "vllm:kv_block_reuse_gap_seconds",
     "vllm:kv_cache_usage_perc",
+    "vllm:kv_offload_allocation_failure_total",
+    "vllm:kv_offload_cpu_cache_usage_perc",
+    "vllm:kv_offload_load_bytes_total",
+    "vllm:kv_offload_load_time_total",
+    "vllm:kv_offload_store_bytes_total",
     "vllm:num_preemptions_total",
     "vllm:num_requests_running",
     "vllm:num_requests_swapped",
@@ -231,10 +239,13 @@ def _selected_prometheus_samples(payload: str) -> dict[str, float]:
             continue
         series, raw_value = fields
         name = series.split("{", 1)[0]
-        selected = any(
-            name == family or name.startswith(f"{family}_")
-            for family in _PROMETHEUS_FAMILIES
-        ) or "mfu" in name.lower()
+        selected = (
+            any(
+                name == family or name.startswith(f"{family}_")
+                for family in _PROMETHEUS_FAMILIES
+            )
+            or "mfu" in name.lower()
+        )
         if not selected:
             continue
         try:
@@ -367,32 +378,58 @@ def _prepare_configs(run_dir: Path) -> tuple[Path, Path]:
     return epp_config, envoy_config
 
 
+def _vllm_command(kv_offload_bytes: int = 0) -> list[str]:
+    command = [
+        "vllm",
+        "serve",
+        str(MODEL_DIR),
+        "--served-model-name",
+        MODEL_ID,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--tensor-parallel-size",
+        "1",
+        "--disable-access-log-for-endpoints=/health,/metrics,/v1/models",
+        "--enable-auto-tool-choice",
+        "--tool-call-parser=hermes",
+        "--reasoning-parser=qwen3",
+        "--kv-cache-metrics",
+        "--enable-mfu-metrics",
+        "--shutdown-timeout=30",
+    ]
+    if kv_offload_bytes:
+        command.extend(
+            [
+                "--kv-transfer-config",
+                json.dumps(
+                    {
+                        "kv_connector": "OffloadingConnector",
+                        "kv_role": "kv_both",
+                        "kv_connector_extra_config": {
+                            "cpu_bytes_to_use": kv_offload_bytes,
+                            "block_size": 64,
+                        },
+                    },
+                    separators=(",", ":"),
+                ),
+            ]
+        )
+    return command
+
+
 def _start_topology1_stack(
-    run_dir: Path, processes: list[_Process], *, stream_logs: bool = False
+    run_dir: Path,
+    processes: list[_Process],
+    *,
+    stream_logs: bool = False,
+    kv_offload_bytes: int = 0,
 ) -> None:
     epp_config, envoy_config = _prepare_configs(run_dir)
     vllm = _Process(
         "vllm",
-        [
-            "vllm",
-            "serve",
-            str(MODEL_DIR),
-            "--served-model-name",
-            MODEL_ID,
-            "--host",
-            "127.0.0.1",
-            "--port",
-            "8000",
-            "--tensor-parallel-size",
-            "1",
-            "--disable-access-log-for-endpoints=/health,/metrics,/v1/models",
-            "--enable-auto-tool-choice",
-            "--tool-call-parser=hermes",
-            "--reasoning-parser=qwen3",
-            "--kv-cache-metrics",
-            "--enable-mfu-metrics",
-            "--shutdown-timeout=30",
-        ],
+        _vllm_command(kv_offload_bytes),
         run_dir,
         stream_logs,
     )
@@ -479,9 +516,49 @@ def _start_topology1_stack(
     )
 
 
+def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
+    marker = MODEL_DIR / ".llmd-agentic-topology1.json"
+    if not marker.exists():
+        raise RuntimeError("model is not staged; run the stage entrypoint first")
+    mode = "cpu-offload" if kv_offload_bytes else "hbm-only"
+    run_dir = Path("/tmp") / f"topology1-{mode}-{int(time.time())}"
+    run_dir.mkdir(parents=True)
+    processes: list[_Process] = []
+    _start_topology1_stack(
+        run_dir,
+        processes,
+        stream_logs=True,
+        kv_offload_bytes=kv_offload_bytes,
+    )
+    metrics_sampler = _MetricsSampler()
+    metrics_sampler.start()
+    print(
+        json.dumps(
+            {
+                "event": "topology1_endpoint_ready",
+                "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
+                "model": MODEL_ID,
+                "model_revision": MODEL_REVISION,
+                "gpu": LIVE_CONFIG["gpu"],
+                "max_containers": LIVE_CONFIG["max_containers"],
+                "min_containers": LIVE_CONFIG["min_containers"],
+                "proxy_auth_required": LIVE_CONFIG["proxy_auth_required"],
+                "scaledown_window_seconds": LIVE_CONFIG["scaledown_window_seconds"],
+                "kv_mode": mode,
+                "kv_offload_bytes": kv_offload_bytes,
+                "live_config": LIVE_CONFIG,
+                "run_dir": str(run_dir),
+            },
+            sort_keys=True,
+        ),
+        flush=True,
+    )
+
+
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
+    memory=49152,
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -500,34 +577,30 @@ def _start_topology1_stack(
 )
 def serve_topology1() -> None:
     """Expose the proven Envoy -> EPP -> vLLM route for a bounded run."""
-    marker = MODEL_DIR / ".llmd-agentic-topology1.json"
-    if not marker.exists():
-        raise RuntimeError("model is not staged; run the stage entrypoint first")
-    run_dir = Path("/tmp") / f"topology1-endpoint-{int(time.time())}"
-    run_dir.mkdir(parents=True)
-    processes: list[_Process] = []
-    _start_topology1_stack(run_dir, processes, stream_logs=True)
-    metrics_sampler = _MetricsSampler()
-    metrics_sampler.start()
-    print(
-        json.dumps(
-            {
-                "event": "topology1_endpoint_ready",
-                "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
-                "model": MODEL_ID,
-                "model_revision": MODEL_REVISION,
-                "gpu": LIVE_CONFIG["gpu"],
-                "max_containers": LIVE_CONFIG["max_containers"],
-                "min_containers": LIVE_CONFIG["min_containers"],
-                "proxy_auth_required": LIVE_CONFIG["proxy_auth_required"],
-                "scaledown_window_seconds": LIVE_CONFIG["scaledown_window_seconds"],
-                "live_config": LIVE_CONFIG,
-                "run_dir": str(run_dir),
-            },
-            sort_keys=True,
-        ),
-        flush=True,
-    )
+    _serve_topology1_endpoint(0)
+
+
+@app.function(
+    image=runtime_image,
+    gpu=LIVE_CONFIG["gpu"],
+    memory=49152,
+    volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
+    timeout=LIVE_CONFIG["function_timeout_seconds"],
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    max_containers=LIVE_CONFIG["max_containers"],
+    min_containers=LIVE_CONFIG["min_containers"],
+    buffer_containers=LIVE_CONFIG["buffer_containers"],
+    scaledown_window=LIVE_CONFIG["scaledown_window_seconds"],
+)
+@modal.concurrent(max_inputs=32)
+@modal.web_server(
+    8081,
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    requires_proxy_auth=LIVE_CONFIG["proxy_auth_required"],
+)
+def serve_topology1_offload() -> None:
+    """Expose the same route with a bounded native CPU KV tier."""
+    _serve_topology1_endpoint(KV_OFFLOAD_BYTES)
 
 
 @app.function(

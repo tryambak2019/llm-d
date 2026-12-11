@@ -15,7 +15,9 @@ from .performance_study import Study, percentile
 from .reliability_config import load_reliability_config
 
 
-def point_summary(records: list[dict[str, Any]], point: dict[str, Any]) -> dict[str, Any]:
+def point_summary(
+    records: list[dict[str, Any]], point: dict[str, Any]
+) -> dict[str, Any]:
     completed = [record for record in records if record["error_type"] is None]
     started = min(record["scheduled_epoch"] for record in records)
     ended = max(record["completed_epoch"] for record in records)

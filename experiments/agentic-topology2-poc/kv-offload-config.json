@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "model": "Qwen/Qwen3-1.7B",
+  "gpu": "L4",
+  "session_context_tokens": 8192,
+  "pressure_context_tokens": 8192,
+  "pressure_requests": 20,
+  "pressure_concurrency": 4,
+  "repetitions": 3,
+  "seed_output_tokens": 1,
+  "prefetch_output_tokens": 1,
+  "replay_output_tokens": 32,
+  "settle_seconds": 2,
+  "request_timeout_seconds": 180,
+  "cpu_offload_bytes": 21474836480,
+  "cost": {
+    "maximum_gpu_seconds_per_arm": 1800,
+    "l4_usd_per_second": 0.000222,
+    "maximum_incremental_usd_per_arm": 0.5
+  }
+}

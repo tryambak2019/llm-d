@@ -6,6 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from poc.kv_offload_config import load_kv_offload_config, validate_kv_offload_config
+from poc.kv_offload_report import build_report
+from poc.kv_offload_study import exact_session_prompt
 from poc.metric_evidence import load_metric_samples, write_evidence
 from poc.performance_config import load_performance_config, validate_performance_config
 from poc.performance_report import metric_values
@@ -18,13 +21,64 @@ from poc.reliability_study import evaluate_points
 
 
 class PerformanceStudyTest(unittest.TestCase):
+    def test_kv_offload_contract_is_bounded_and_prompt_is_exact(self):
+        config = load_kv_offload_config()
+        self.assertEqual(config["pressure_requests"], 20)
+        self.assertGreater(
+            config["pressure_requests"] * config["pressure_context_tokens"],
+            148_592,
+        )
+        self.assertEqual(exact_session_prompt(128, 1), exact_session_prompt(128, 1))
+        invalid = json.loads(json.dumps(config))
+        invalid["pressure_requests"] = 19
+        self.assertTrue(validate_kv_offload_config(invalid))
+
+    def test_kv_report_requires_observed_store_and_load(self):
+        arm = {
+            "repetitions": [
+                {"replay_ttft_seconds": 2.0, "resume_wall_seconds": 3.0},
+                {"replay_ttft_seconds": 2.1, "resume_wall_seconds": 3.1},
+                {"replay_ttft_seconds": 1.9, "resume_wall_seconds": 2.9},
+            ]
+        }
+        offload = {
+            "repetitions": [
+                {"replay_ttft_seconds": 0.5, "resume_wall_seconds": 4.0},
+                {"replay_ttft_seconds": 0.6, "resume_wall_seconds": 4.1},
+                {"replay_ttft_seconds": 0.4, "resume_wall_seconds": 3.9},
+            ]
+        }
+        metrics = {"vllm": {}}
+        offload_metrics = {
+            "vllm": {
+                "vllm:kv_offload_store_bytes_total": {"minimum": 0, "maximum": 10},
+                "vllm:kv_offload_load_bytes_total": {"minimum": 0, "maximum": 5},
+            }
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, summary, metric_summary in (
+                ("base", arm, metrics),
+                ("offload", offload, offload_metrics),
+            ):
+                target = root / name
+                (target / "metrics").mkdir(parents=True)
+                (target / "kv-arm-summary.json").write_text(json.dumps(summary))
+                (target / "metrics/metric-summary.json").write_text(
+                    json.dumps(metric_summary)
+                )
+            report = build_report(root / "base", root / "offload")
+        self.assertTrue(report["gate_passed"])
+        self.assertFalse(report["offload_allocation_failure_counter_emitted"])
+        self.assertEqual(report["offload_allocation_failures_observed"], 0)
+        self.assertEqual(report["offload_total_resume_wall_median_seconds"], 4.0)
+
     def test_performance_contract_is_bounded(self):
         config = load_performance_config()
         self.assertEqual(config["gpu"], "L4")
         self.assertEqual(config["lifecycle_repetitions"], 10)
         self.assertLessEqual(
-            config["cost"]["maximum_gpu_seconds"]
-            * config["cost"]["l4_usd_per_second"],
+            config["cost"]["maximum_gpu_seconds"] * config["cost"]["l4_usd_per_second"],
             config["cost"]["maximum_incremental_usd"],
         )
         invalid = json.loads(json.dumps(config))
@@ -111,8 +165,7 @@ class PerformanceStudyTest(unittest.TestCase):
             [point["concurrency_cap"] for point in config["points"]], [1, 2, 4]
         )
         self.assertLessEqual(
-            config["cost"]["maximum_gpu_seconds"]
-            * config["cost"]["l4_usd_per_second"],
+            config["cost"]["maximum_gpu_seconds"] * config["cost"]["l4_usd_per_second"],
             config["cost"]["maximum_incremental_usd"],
         )
         invalid = json.loads(json.dumps(config))

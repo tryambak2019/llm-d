@@ -51,9 +51,7 @@ def lifecycle_summary(comparison: dict[str, Any]) -> dict[str, Any]:
             }
         )
     worker_differences = [pair["actor_worker_seconds_saved"] for pair in pairs]
-    latency_differences = [
-        pair["application_latency_seconds_added"] for pair in pairs
-    ]
+    latency_differences = [pair["application_latency_seconds_added"] for pair in pairs]
     return {
         "pair_count": len(pairs),
         "all_pairs_valid": all(pair["valid"] for pair in pairs),
@@ -104,15 +102,21 @@ def phase_metrics(
     evidence = {}
     for phase, (started, completed) in phase_windows(requests).items():
         selected_vllm = [
-            sample for sample in vllm_samples if started <= sample["wall_time"] <= completed
+            sample
+            for sample in vllm_samples
+            if started <= sample["wall_time"] <= completed
         ]
         selected_gpu = [
-            sample for sample in gpu_samples if started <= sample["wall_time"] <= completed
+            sample
+            for sample in gpu_samples
+            if started <= sample["wall_time"] <= completed
         ]
         phase_requests = [request for request in requests if request["phase"] == phase]
         evidence[phase] = {
             "request_count": len(phase_requests),
-            "error_count": sum(request["error_type"] is not None for request in phase_requests),
+            "error_count": sum(
+                request["error_type"] is not None for request in phase_requests
+            ),
             "ttft_p95_seconds": percentile(
                 [
                     request["ttft_seconds"]
@@ -152,7 +156,9 @@ def phase_metrics(
 def capacity_summary(performance: dict[str, Any]) -> dict[str, Any]:
     by_context: dict[int, list[dict[str, Any]]] = {}
     for decision in performance["capacity_decisions"]:
-        by_context.setdefault(int(decision["context_token_target"]), []).append(decision)
+        by_context.setdefault(int(decision["context_token_target"]), []).append(
+            decision
+        )
     result = {}
     for context, decisions in sorted(by_context.items()):
         passing = [decision for decision in decisions if not decision["stop_reasons"]]
