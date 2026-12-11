@@ -66,8 +66,14 @@ case "${1:-}" in
       "${modal[@]}" app logs "$modal_app_name" --tail 1000 --timestamps \
         --show-function-id --show-container-id \
         > "$output_dir/modal-tail.log" 2>&1 || true
+      if [[ ${TOPOLOGY2_STOP_MODAL_AFTER_RUN:-1} == 1 ]]; then
+        "${modal[@]}" app stop "$modal_app_name" --yes \
+          > "$output_dir/modal-stop.log" 2>&1 || true
+      fi
     }
     trap cleanup EXIT
+    (cd "$root" && PYTHONPATH=. python3 -m poc.modal_warmup \
+      --output "$output_dir/warmup.json")
     TOPOLOGY2_RESULTS_DIR="$output_dir" "$root/scripts/run-substrate.sh"
     cleanup
     trap - EXIT

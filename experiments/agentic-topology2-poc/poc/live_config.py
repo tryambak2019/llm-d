@@ -61,9 +61,11 @@ def public_config(endpoint: str = "") -> dict[str, Any]:
             "comparison": "comparison.json",
             "modal_logs": "modal.log",
             "modal_log_tail": "modal-tail.log",
+            "modal_warmup": "warmup.json",
             "substrate_lifecycle": "substrate-lifecycle.jsonl",
             "secrets_recorded": False,
             "server_processes": ["vllm", "epp", "envoy"],
+            "warmup_before_comparison": True,
         },
     }
 

@@ -151,6 +151,12 @@ vLLM, EPP, and Envoy process output into Modal logs for RCA. Neither endpoint
 credentials nor the endpoint URL are written to evidence; only its host and
 path appear in the redacted contract.
 
+Before either comparison arm, `run-live` records one authenticated warm-up
+completion. This assigns Modal cold start to neither arm. After capturing the
+live and tail logs, it stops the Modal app by default on success or failure;
+set `TOPOLOGY2_STOP_MODAL_AFTER_RUN=0` only when deliberately retaining the
+deployment.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by
