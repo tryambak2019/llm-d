@@ -10,6 +10,11 @@ from poc.metric_evidence import load_metric_samples, write_evidence
 from poc.performance_config import load_performance_config, validate_performance_config
 from poc.performance_report import metric_values
 from poc.performance_study import Study, make_prompt, percentile
+from poc.reliability_config import (
+    load_reliability_config,
+    validate_reliability_config,
+)
+from poc.reliability_study import evaluate_points
 
 
 class PerformanceStudyTest(unittest.TestCase):
@@ -96,6 +101,58 @@ class PerformanceStudyTest(unittest.TestCase):
         ]
         self.assertEqual(
             metric_values(samples, "vllm:prefix_cache_hits_total", "delta"), 32.0
+        )
+
+    def test_reliability_contract_is_bounded_and_predeclared(self):
+        config = load_reliability_config()
+        self.assertEqual(config["context_token_target"], 8192)
+        self.assertEqual(config["measured_requests_per_point"], 30)
+        self.assertEqual(
+            [point["concurrency_cap"] for point in config["points"]], [1, 2, 4]
+        )
+        self.assertLessEqual(
+            config["cost"]["maximum_gpu_seconds"]
+            * config["cost"]["l4_usd_per_second"],
+            config["cost"]["maximum_incremental_usd"],
+        )
+        invalid = json.loads(json.dumps(config))
+        invalid["measured_requests_per_point"] = 29
+        self.assertTrue(validate_reliability_config(invalid))
+
+    def test_reliability_gate_uses_errors_lag_and_serial_ttft(self):
+        summaries = [
+            {
+                "concurrency_cap": 1,
+                "error_rate": 0.0,
+                "schedule_lag_p95_seconds": 0.1,
+                "ttft_p95_seconds": 1.0,
+            },
+            {
+                "concurrency_cap": 2,
+                "error_rate": 0.0,
+                "schedule_lag_p95_seconds": 0.2,
+                "ttft_p95_seconds": 1.9,
+            },
+            {
+                "concurrency_cap": 4,
+                "error_rate": 1 / 30,
+                "schedule_lag_p95_seconds": 3.0,
+                "ttft_p95_seconds": 2.1,
+            },
+        ]
+        decisions = evaluate_points(
+            summaries,
+            {
+                "maximum_error_rate": 0.0,
+                "maximum_p95_schedule_lag_seconds": 2.0,
+                "maximum_p95_ttft_multiplier": 2.0,
+            },
+        )
+        self.assertTrue(decisions[0]["passed"])
+        self.assertTrue(decisions[1]["passed"])
+        self.assertEqual(
+            decisions[2]["stop_reasons"],
+            ["error-rate", "client-schedule-lag", "ttft-slo"],
         )
 
 

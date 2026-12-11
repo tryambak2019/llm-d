@@ -167,6 +167,7 @@ class Study:
         concurrency: int,
         wave: int,
         slot: int,
+        scheduled_epoch: float | None = None,
     ) -> dict[str, Any]:
         self.check_budget()
         request_id = f"{phase}-{wave}-{slot}-{uuid.uuid4()}"
@@ -183,6 +184,12 @@ class Study:
             "concurrency": concurrency,
             "wave": wave,
             "slot": slot,
+            "scheduled_epoch": scheduled_epoch,
+            "schedule_lag_seconds": (
+                round(max(0.0, started_epoch - scheduled_epoch), 6)
+                if scheduled_epoch is not None
+                else None
+            ),
         }
         try:
             record |= stream_completion(
@@ -206,6 +213,11 @@ class Study:
                 "error_type": type(error).__name__,
             }
         record["completed_epoch"] = time.time()
+        record["scheduled_end_to_end_seconds"] = (
+            round(record["completed_epoch"] - scheduled_epoch, 6)
+            if scheduled_epoch is not None
+            else None
+        )
         with self._write_lock:
             with self.results_path.open("a", encoding="utf-8") as output:
                 output.write(json.dumps(record, sort_keys=True) + "\n")

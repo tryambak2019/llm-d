@@ -1,0 +1,25 @@
+{
+  "context_token_target": 8192,
+  "cost": {
+    "l4_usd_per_second": 0.000222,
+    "maximum_gpu_seconds": 1800,
+    "maximum_incremental_usd": 0.5
+  },
+  "gpu": "L4",
+  "max_output_tokens": 128,
+  "measured_requests_per_point": 30,
+  "model": "Qwen/Qwen3-1.7B",
+  "points": [
+    {"concurrency_cap": 1, "offered_requests_per_second": 0.15},
+    {"concurrency_cap": 2, "offered_requests_per_second": 0.3},
+    {"concurrency_cap": 4, "offered_requests_per_second": 0.6}
+  ],
+  "request_timeout_seconds": 300,
+  "schema_version": 1,
+  "thresholds": {
+    "maximum_error_rate": 0.0,
+    "maximum_p95_schedule_lag_seconds": 2.0,
+    "maximum_p95_ttft_multiplier": 2.0
+  },
+  "warmup_requests_per_point": 4
+}

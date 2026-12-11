@@ -185,6 +185,28 @@ below a one-percent request error rate and a p95 TTFT no more than twice the
 serial baseline for the same prompt target. This is an empirical L4 capacity
 result for the pinned model, not a general production sizing claim.
 
+## Targeted 8K reliability study
+
+`reliability-config.json` predeclares a follow-up fixed-arrival-rate gate at an
+8K-token prompt target. It measures 30 requests at each in-flight cap and
+offered rate: 1 at 0.15 requests/second, 2 at 0.30 requests/second, and 4 at
+0.60 requests/second. A point requires zero errors, p95 client schedule lag no
+greater than two seconds, and p95 TTFT no greater than twice the serial point.
+
+With the authenticated Modal app deployed, run:
+
+```bash
+scripts/modal-runtime.sh run-reliability
+```
+
+The command reuses the digest-pinned runtime and cached model, records 8K
+request timing plus one-second GPU/vLLM samples, and stops the app on success or
+failure. The maximum declared exposure is one L4 for 1,800 seconds and less
+than $0.50 at the configured L4 rate. `reliability-report.json` contains the
+gate decisions and aligned resource evidence. The fixed concurrency caps make
+this an admission-controlled capacity result, not an unbounded open-loop load
+test.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by
