@@ -9,6 +9,12 @@ from unittest.mock import patch
 from poc.kv_offload_config import load_kv_offload_config, validate_kv_offload_config
 from poc.kv_offload_report import build_report
 from poc.kv_offload_study import exact_session_prompt
+from poc.kv_screening_config import (
+    load_kv_screening_config,
+    validate_kv_screening_config,
+)
+from poc.kv_screening_report import build_report as build_screening_report
+from poc.kv_screening_study import balanced_policy_order, session_prompt
 from poc.metric_evidence import load_metric_samples, write_evidence
 from poc.performance_config import load_performance_config, validate_performance_config
 from poc.performance_report import metric_values
@@ -21,6 +27,80 @@ from poc.reliability_study import evaluate_points
 
 
 class PerformanceStudyTest(unittest.TestCase):
+    def test_kv_screening_contract_is_balanced_and_bounded(self):
+        config = load_kv_screening_config()
+        policies = balanced_policy_order(45, config["random_seed"])
+        self.assertEqual(
+            {policy: policies.count(policy) for policy in set(policies)},
+            {
+                "no-prefetch": 15,
+                "synchronous-prefetch": 15,
+                "overlapped-prefetch": 15,
+            },
+        )
+        self.assertLessEqual(
+            config["cost"]["maximum_gpu_seconds"] * config["cost"]["l4_usd_per_second"],
+            config["cost"]["maximum_gpu_usd"],
+        )
+        invalid = json.loads(json.dumps(config))
+        invalid["cost"]["maximum_gpu_seconds"] = 901
+        self.assertTrue(validate_kv_screening_config(invalid))
+        first = session_prompt(128, 5, 1)
+        second = session_prompt(128, 5, 2)
+        self.assertNotEqual(first, second)
+        self.assertNotIn(" shared", first)
+
+    def test_kv_screening_report_requires_balanced_causal_evidence(self):
+        rows = []
+        latency = {
+            "no-prefetch": 2.0,
+            "synchronous-prefetch": 1.5,
+            "overlapped-prefetch": 1.0,
+        }
+        for policy, policy_latency in latency.items():
+            for index in range(30):
+                rows.append(
+                    {
+                        "policy": policy,
+                        "idle_bucket_seconds": 5 if index < 15 else 30,
+                        "error_type": None,
+                        "actual_idle_seconds": 5.0 if index < 15 else 30.0,
+                        "replay_schedule_lag_seconds": 0.1,
+                        "replay_ttft_seconds": policy_latency / 2,
+                        "user_visible_resume_seconds": policy_latency,
+                        "prefetch_to_completion_seconds": (
+                            policy_latency if policy != "no-prefetch" else None
+                        ),
+                    }
+                )
+        study = {
+            "model": "Qwen/Qwen3-1.7B",
+            "gpu": "L4",
+            "elapsed_seconds": 10,
+            "resumptions": rows,
+        }
+        metrics = {
+            "sample_count": 10,
+            "samples_with_errors": 0,
+            "gpu": {
+                "utilization_gpu_percent": {"minimum": 0, "maximum": 100, "mean": 80}
+            },
+            "vllm": {
+                "vllm:kv_offload_store_bytes_total": {"minimum": 0, "maximum": 10},
+                "vllm:kv_offload_load_bytes_total": {"minimum": 0, "maximum": 5},
+                "vllm:kv_offload_cpu_cache_usage_perc": {"minimum": 0, "maximum": 0.1},
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "metrics").mkdir()
+            (root / "kv-screening-study.json").write_text(json.dumps(study))
+            (root / "metrics/metric-summary.json").write_text(json.dumps(metrics))
+            report = build_screening_report(root)
+        self.assertTrue(report["gate_passed"])
+        self.assertEqual(report["measured_resumptions"], 90)
+        self.assertEqual(report["best_user_latency_policy"], "overlapped-prefetch")
+
     def test_kv_offload_contract_is_bounded_and_prompt_is_exact(self):
         config = load_kv_offload_config()
         self.assertEqual(config["pressure_requests"], 20)

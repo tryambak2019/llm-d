@@ -239,6 +239,43 @@ Each arm is capped at 1,800 L4 seconds and $0.50 of declared GPU list-price
 exposure. Cleanup stops the Modal app even on failure, so the arms cannot keep
 separate GPU containers running accidentally.
 
+## Mixed-session KV policy screening
+
+`kv-screening-config.json` predeclares a single-container screening comparison
+of no prefetch, synchronous prefetch, and prefetch started 0.5 seconds before
+the scheduled user resumption. Each policy receives 15 randomized sessions in
+each of the 5-second and 30-second minimum-idle phases: 30 samples per policy
+and 90 measured resumptions total. Every phase seeds distinct exact 8K session
+prefixes and applies 20 unique 8K pressure requests before replay.
+
+The user resumption schedule remains fixed at 0.30 requests per second with an
+in-flight cap of two. The report records actual idle time, client schedule lag,
+replay TTFT, user-visible resume time, and prefetch-to-completion time. The
+screening gate requires balanced samples, zero errors, p95 schedule lag no
+greater than two seconds, observed connector store/load activity, zero
+allocation failures, and at least one prefetch policy improving median
+user-visible latency over on-demand loading.
+
+With the offload endpoint deployed, the disposable-token wrapper runs the
+study and stops the app:
+
+```bash
+PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+  --arm cpu-offload-screening \
+  --endpoint '<offload endpoint>/v1/completions' \
+  --output-dir artifacts/modal-kv-screening-<run-id>
+```
+
+The immutable runtime image and cached model are reused. The contract caps one
+L4 at 900 seconds and $0.20 of GPU exposure, with a $0.35 total Modal-cost cap.
+Thirty resumptions per policy are a screening sample, not a production p95,
+p99, or low-error-rate qualification.
+
+The phase labels are lower-bound scheduling targets, not exact per-session idle
+times. Seeding, pressure, and the fixed arrival series add session-specific
+delay, so the report includes the actual idle distribution and does not assume
+the two phases form non-overlapping cohorts.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by

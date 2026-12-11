@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "model": "Qwen/Qwen3-1.7B",
+  "gpu": "L4",
+  "session_context_tokens": 8192,
+  "sessions_per_idle_bucket": 45,
+  "idle_bucket_seconds": [5, 30],
+  "policies": ["no-prefetch", "synchronous-prefetch", "overlapped-prefetch"],
+  "offered_resumptions_per_second": 0.3,
+  "maximum_in_flight_resumptions": 2,
+  "overlap_lead_seconds": 0.5,
+  "pressure_context_tokens": 8192,
+  "pressure_requests": 20,
+  "pressure_concurrency": 4,
+  "seed_concurrency": 4,
+  "seed_output_tokens": 1,
+  "prefetch_output_tokens": 1,
+  "replay_output_tokens": 32,
+  "request_timeout_seconds": 180,
+  "random_seed": 20261211,
+  "gates": {
+    "maximum_error_rate": 0.0,
+    "maximum_p95_schedule_lag_seconds": 2.0,
+    "require_prefetch_user_latency_improvement": true
+  },
+  "cost": {
+    "maximum_gpu_seconds": 900,
+    "l4_usd_per_second": 0.000222,
+    "maximum_gpu_usd": 0.2,
+    "maximum_total_modal_usd": 0.35
+  }
+}

@@ -11,7 +11,9 @@ from pathlib import Path
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--arm", choices=["hbm-only", "cpu-offload-prefetch"], required=True
+        "--arm",
+        choices=["hbm-only", "cpu-offload-prefetch", "cpu-offload-screening"],
+        required=True,
     )
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -31,13 +33,13 @@ def main() -> None:
             TOPOLOGY2_RESULTS_DIR=str(args.output_dir),
         )
         root = Path(__file__).parents[1]
+        command = ["bash", str(root / "scripts/modal-runtime.sh")]
+        if args.arm == "cpu-offload-screening":
+            command.append("run-kv-screening")
+        else:
+            command.extend(["run-kv-offload-arm", args.arm])
         subprocess.run(
-            [
-                "bash",
-                str(root / "scripts/modal-runtime.sh"),
-                "run-kv-offload-arm",
-                args.arm,
-            ],
+            command,
             cwd=root,
             env=environment,
             check=True,
