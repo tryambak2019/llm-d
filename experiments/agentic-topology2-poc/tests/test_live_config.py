@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,27 @@ from poc.substrate_experiment import openai_inference
 
 
 class LiveConfigTest(unittest.TestCase):
+    def test_embedded_modal_config_matches_public_contract(self):
+        experiment_root = Path(__file__).parents[1]
+        modal_source = (
+            experiment_root.parent / "agentic-lifecycle-poc" / "modal_topology1.py"
+        )
+        module = ast.parse(modal_source.read_text(encoding="utf-8"))
+        assignment = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "EMBEDDED_LIVE_CONFIG"
+                for target in node.targets
+            )
+        )
+        embedded = ast.literal_eval(assignment.value)
+        public = json.loads(
+            (experiment_root / "modal-config.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(embedded, public)
+
     def test_public_config_is_pinned_and_contains_no_secret(self):
         with patch.dict(
             "os.environ",

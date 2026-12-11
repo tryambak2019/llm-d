@@ -25,7 +25,33 @@ from typing import Any
 import modal
 
 CONFIG_PATH = Path(__file__).parents[1] / "agentic-topology2-poc" / "modal-config.json"
-LIVE_CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+EMBEDDED_LIVE_CONFIG = {
+    "actor_count": 5,
+    "app": "llmd-agentic-topology1",
+    "buffer_containers": 0,
+    "function_timeout_seconds": 900,
+    "gpu": "L4",
+    "inference_timeout_seconds": 180,
+    "max_containers": 1,
+    "max_tokens": 32,
+    "min_containers": 0,
+    "model": "Qwen/Qwen3-1.7B",
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "proxy_auth_required": True,
+    "repetitions": 1,
+    "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c",
+    "scaledown_window_seconds": 300,
+    "startup_timeout_seconds": 600,
+    "temperature": 0,
+}
+if CONFIG_PATH.exists():
+    LIVE_CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    if LIVE_CONFIG != EMBEDDED_LIVE_CONFIG:
+        raise ValueError("embedded Modal contract does not match modal-config.json")
+else:
+    # Modal uploads this entrypoint as /root/modal_topology1.py. The checked
+    # local JSON is not present during remote module hydration.
+    LIVE_CONFIG = EMBEDDED_LIVE_CONFIG
 APP_NAME = LIVE_CONFIG["app"]
 DEFAULT_IMAGE = LIVE_CONFIG["runtime_image"]
 MODEL_ID = LIVE_CONFIG["model"]
