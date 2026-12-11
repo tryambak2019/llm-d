@@ -16,7 +16,7 @@ from typing import Any
 from urllib.error import URLError
 
 from .external_loop import ExternalLoop
-from .httpjson import request_json
+from .httpjson import HTTPStatusError, request_json
 from .lifecycle import load_events, parse_timestamp, summarize_trial
 
 
@@ -96,7 +96,7 @@ def wait_ready(url: str, process: BackgroundProcess, timeout: float = 90) -> Non
         try:
             request_json("GET", url, timeout=1)
             return
-        except (URLError, TimeoutError):
+        except (HTTPStatusError, URLError, TimeoutError):
             time.sleep(0.25)
     raise TimeoutError(f"timed out waiting for {url}")
 

@@ -34,7 +34,11 @@ def request_json(
             return response.status, json.loads(response.read() or b"{}")
     except HTTPError as error:
         try:
-            payload = json.loads(error.read() or b"{}")
+            raw = error.read()
+            try:
+                payload = json.loads(raw or b"{}")
+            except json.JSONDecodeError:
+                payload = {"error": raw.decode(errors="replace") or error.reason}
         finally:
             error.close()
         raise HTTPStatusError(error.code, payload) from error

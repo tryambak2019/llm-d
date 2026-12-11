@@ -21,7 +21,7 @@ run_json() {
 }
 
 resolve_image() {
-  local run status conclusion sha manifest digest
+  local run status conclusion sha digest
   run=$(run_json)
   status=$(jq -r .status <<<"$run")
   conclusion=$(jq -r '.conclusion // ""' <<<"$run")
@@ -30,20 +30,9 @@ resolve_image() {
     fail 'actor image is not ready; return later or set GITHUB_RUN_ID to a completed run'
   }
   sha=$(jq -r .headSha <<<"$run")
-  manifest=$(docker buildx imagetools inspect "$image_repo:sha-$sha" --raw)
-  digest=$(jq -r '
-    if has("manifests") then
-      [.manifests[]
-       | select(.platform.os == "linux" and .platform.architecture == "amd64")
-       | select((.annotations["vnd.docker.reference.type"] // "") != "attestation-manifest")
-       | .digest][0] // empty
-    else empty end
-  ' <<<"$manifest")
-  if [[ -z "$digest" ]]; then
-    digest=$(docker buildx imagetools inspect "$image_repo:sha-$sha" \
-      --format '{{json .Manifest.Digest}}' | tr -d '"')
-  fi
-  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'could not resolve AMD64 image digest'
+  digest=$(docker buildx imagetools inspect "$image_repo:sha-$sha" \
+    --format '{{json .Manifest.Digest}}' | tr -d '"')
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'could not resolve multi-architecture image digest'
   printf '%s@%s\n' "$image_repo" "$digest"
 }
 

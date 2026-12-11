@@ -3,7 +3,7 @@ metadata:
   name: ${TOPOLOGY2_TEMPLATE}
 workerSelector:
   matchLabels:
-    workload: agentic-topology2-poc
+    workload: ${TOPOLOGY2_WORKER_LABEL}
 containers:
   - name: tool-actor
     image: ${TOPOLOGY2_ACTOR_IMAGE}

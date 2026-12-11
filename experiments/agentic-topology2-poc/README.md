@@ -78,7 +78,6 @@ Resolve the completed GitHub actor build without waiting in a terminal:
 ```bash
 scripts/github-image.sh status
 export TOPOLOGY2_ACTOR_IMAGE="$(scripts/github-image.sh resolve)"
-export SUBSTRATE_WORKER_IMAGE='<existing worker image>'
 scripts/deploy-substrate.sh
 scripts/run-substrate.sh
 ```
@@ -88,6 +87,17 @@ actor template, so rerunning the same stage reuses the template, actors, worker
 pool, and image layers. If the digest changes while fixed actor names still
 refer to an older template, deployment stops instead of silently mixing code
 versions; use a new `TOPOLOGY2_ACTOR_PREFIX` or deliberately replace them.
+
+The default template selector recycles the existing Topology 1 WorkerPool with
+label `workload=agentic-lifecycle-poc`; this avoids scheduling another five
+worker pods. Set `TOPOLOGY2_WORKER_LABEL` to reuse another compatible pool. For
+an isolated cluster, set `TOPOLOGY2_CREATE_WORKER_POOL=1` to create the bundled
+pool. GitHub publishes one manifest digest containing AMD64 and ARM64 images,
+so the same immutable reference works for Modal/Linux AMD64 and local ARM64
+Substrate workers.
+
+When creating an isolated pool, also set `SUBSTRATE_WORKER_IMAGE` to its
+digest-pinned worker image.
 
 The actor gets its name, atespace, and server-generated UID from a read-only
 SystemInfo volume and stores its SQLite database on a `durableDir`. It has no

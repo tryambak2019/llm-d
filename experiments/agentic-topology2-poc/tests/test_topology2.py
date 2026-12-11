@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from poc.external_loop import ExternalLoop, SessionClosed, StaleMapping, UnknownSession
@@ -25,6 +26,16 @@ class RunningServer:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join()
+
+
+class PlainErrorHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(503)
+        self.end_headers()
+        self.wfile.write(b"actor is resuming")
+
+    def log_message(self, format, *args):
+        return
 
 
 class Topology2ProtocolTest(unittest.TestCase):
@@ -206,6 +217,16 @@ class Topology2ProtocolTest(unittest.TestCase):
             results = list(executor.map(write, (1, 2)))
         self.assertEqual({item["value"] for item in results}, {1, 2})
         self.assertEqual(self.actor.operation_counts()["effects"], 2)
+
+    def test_non_json_http_error_is_preserved(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), PlainErrorHandler)
+        with (
+            RunningServer(server) as url,
+            self.assertRaises(HTTPStatusError) as caught,
+        ):
+            request_json("GET", url)
+        self.assertEqual(caught.exception.status, 503)
+        self.assertEqual(caught.exception.body["error"], "actor is resuming")
 
 
 if __name__ == "__main__":

@@ -86,7 +86,7 @@ jobs:
         with:
           context: ${{ env.POC_ROOT }}
           file: ${{ env.POC_ROOT }}/Dockerfile
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
           provenance: true
           sbom: true

@@ -9,6 +9,8 @@ readonly namespace="${TOPOLOGY2_NAMESPACE:-llm-d-agentic-topology2}"
 readonly actor_prefix="${TOPOLOGY2_ACTOR_PREFIX:-topology2-agent}"
 readonly actor_count="${TOPOLOGY2_ACTOR_COUNT:-5}"
 readonly worker_replicas="${TOPOLOGY2_WORKER_REPLICAS:-5}"
+readonly worker_label="${TOPOLOGY2_WORKER_LABEL:-agentic-lifecycle-poc}"
+readonly create_worker_pool="${TOPOLOGY2_CREATE_WORKER_POOL:-0}"
 readonly actor_image="${TOPOLOGY2_ACTOR_IMAGE:-}"
 
 fail() {
@@ -19,7 +21,6 @@ fail() {
 for command in envsubst jq kubectl "$ate_cli"; do
   command -v "$command" >/dev/null || fail "$command is required"
 done
-[[ -n ${SUBSTRATE_WORKER_IMAGE:-} ]] || fail 'SUBSTRATE_WORKER_IMAGE is required'
 [[ "$actor_image" == *@sha256:* ]] || \
   fail 'TOPOLOGY2_ACTOR_IMAGE must be an immutable image@sha256:<digest>'
 [[ "$actor_count" =~ ^[1-9][0-9]*$ ]] || fail 'TOPOLOGY2_ACTOR_COUNT must be positive'
@@ -30,14 +31,26 @@ export TOPOLOGY2_NAMESPACE="$namespace"
 export TOPOLOGY2_ACTOR_IMAGE="$actor_image"
 export TOPOLOGY2_TEMPLATE="$template"
 export TOPOLOGY2_WORKER_REPLICAS="$worker_replicas"
-export SUBSTRATE_WORKER_IMAGE
+export TOPOLOGY2_WORKER_LABEL="$worker_label"
 
 if ! kubectl --context "$context" get namespace "$namespace" >/dev/null 2>&1; then
   kubectl --context "$context" create namespace "$namespace"
 fi
 
-envsubst < "$root/manifests/workerpool.yaml.tmpl" |
-  kubectl --context "$context" apply -f -
+if [[ "$create_worker_pool" == 1 ]]; then
+  [[ -n ${SUBSTRATE_WORKER_IMAGE:-} ]] || \
+    fail 'SUBSTRATE_WORKER_IMAGE is required when creating a WorkerPool'
+  export SUBSTRATE_WORKER_IMAGE
+  envsubst < "$root/manifests/workerpool.yaml.tmpl" |
+    kubectl --context "$context" apply -f -
+elif [[ "$create_worker_pool" == 0 ]]; then
+  matching_pools=$(kubectl --context "$context" get workerpools.ate.dev -A \
+    -l "workload=$worker_label" -o json | jq '.items | length')
+  [[ "$matching_pools" -gt 0 ]] || \
+    fail "no reusable WorkerPool has workload=$worker_label; set TOPOLOGY2_CREATE_WORKER_POOL=1 to create one"
+else
+  fail 'TOPOLOGY2_CREATE_WORKER_POOL must be 0 or 1'
+fi
 
 if ! "$ate_cli" --context "$context" get atespace "$namespace" >/dev/null 2>&1; then
   "$ate_cli" --context "$context" create atespace "$namespace"
