@@ -15,9 +15,11 @@ from pathlib import Path
 from typing import Any
 from urllib.error import URLError
 
+from .events import emit
 from .external_loop import ExternalLoop
 from .httpjson import HTTPStatusError, request_json
 from .lifecycle import load_events, parse_timestamp, summarize_trial
+from .live_config import MODEL_REVISION
 
 
 def now() -> datetime:
@@ -37,6 +39,9 @@ def openai_inference(
     model: str,
     modal_key: str,
     modal_secret: str,
+    max_tokens: int,
+    temperature: float,
+    timeout: float,
 ):
     """Build an external inference callable without exposing credentials to actors."""
     headers = {}
@@ -46,22 +51,58 @@ def openai_inference(
         headers = {"Modal-Key": modal_key, "Modal-Secret": modal_secret}
 
     def infer(tenant: str, session: str, request: str, prompt: str) -> str:
-        _, response = request_json(
-            "POST",
-            url,
-            {
-                "model": model,
-                "prompt": prompt,
-                "max_tokens": 32,
-                "temperature": 0,
-                "user": f"{tenant}:{session}:{request}",
-            },
-            timeout=180,
-            headers=headers,
+        started = time.monotonic()
+        emit(
+            "modal_inference_requested",
+            "external-loop",
+            tenant_id=tenant,
+            agent_session_id=session,
+            inference_request_id=request,
+            model=model,
+            max_tokens=max_tokens,
+            timeout_seconds=timeout,
         )
+        try:
+            status, response = request_json(
+                "POST",
+                url,
+                {
+                    "model": model,
+                    "prompt": prompt,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
+                    "user": f"{tenant}:{session}:{request}",
+                },
+                timeout=timeout,
+                headers=headers,
+            )
+        except Exception as error:
+            emit(
+                "modal_inference_failed",
+                "external-loop",
+                tenant_id=tenant,
+                agent_session_id=session,
+                inference_request_id=request,
+                error_type=type(error).__name__,
+                http_status=getattr(error, "status", None),
+                latency_seconds=round(time.monotonic() - started, 6),
+            )
+            raise
         choices = response.get("choices") or []
         if not choices or not isinstance(choices[0].get("text"), str):
             raise RuntimeError("inference response has no text completion")
+        emit(
+            "modal_inference_completed",
+            "external-loop",
+            tenant_id=tenant,
+            agent_session_id=session,
+            inference_request_id=request,
+            completion_id=response.get("id"),
+            finish_reason=choices[0].get("finish_reason"),
+            http_status=status,
+            latency_seconds=round(time.monotonic() - started, 6),
+            usage=response.get("usage"),
+        )
         return choices[0]["text"]
 
     return infer
@@ -219,7 +260,7 @@ def run_trial(
         result = loop.run_qa(
             atespace,
             actor,
-            f"deterministic question for {actor}",
+            f"Reply briefly to the bounded test question for {actor}.",
             f"r{repetition}-{arm}-{actor}-qa-{uuid.uuid4()}",
         )
         return {
@@ -309,6 +350,9 @@ def main() -> None:
     parser.add_argument("--inference-delay-ms", type=int, default=2000)
     parser.add_argument("--inference-url")
     parser.add_argument("--inference-model", default="Qwen/Qwen3-1.7B")
+    parser.add_argument("--inference-max-tokens", type=int, default=32)
+    parser.add_argument("--inference-temperature", type=float, default=0)
+    parser.add_argument("--inference-timeout", type=float, default=180)
     parser.add_argument("--actor-port-base", type=int, default=8300)
     parser.add_argument("--atespace", default="llm-d-agentic-topology2")
     parser.add_argument("--ate-cli", required=True)
@@ -317,8 +361,14 @@ def main() -> None:
         "--output-dir", type=Path, default=Path("artifacts/substrate-gate")
     )
     args = parser.parse_args()
-    if args.actors < 1 or args.repetitions < 1 or args.inference_delay_ms < 0:
-        parser.error("actors/repetitions must be positive and delay non-negative")
+    if (
+        args.actors < 1
+        or args.repetitions < 1
+        or args.inference_delay_ms < 0
+        or args.inference_max_tokens < 1
+        or args.inference_timeout <= 0
+    ):
+        parser.error("counts/timeouts must be positive and delay non-negative")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     inference = (
@@ -327,6 +377,9 @@ def main() -> None:
             args.inference_model,
             os.environ.get("MODAL_KEY", ""),
             os.environ.get("MODAL_SECRET", ""),
+            args.inference_max_tokens,
+            args.inference_temperature,
+            args.inference_timeout,
         )
         if args.inference_url
         else lambda tenant, session, request, prompt: (
@@ -441,6 +494,10 @@ def main() -> None:
         "inference": {
             "mode": "live-llm-d" if args.inference_url else "deterministic",
             "model": args.inference_model if args.inference_url else None,
+            "model_revision": MODEL_REVISION if args.inference_url else None,
+            "max_tokens": args.inference_max_tokens if args.inference_url else None,
+            "temperature": (args.inference_temperature if args.inference_url else None),
+            "timeout_seconds": args.inference_timeout if args.inference_url else None,
         },
         "actors": metadata,
         "trials": analyzed,

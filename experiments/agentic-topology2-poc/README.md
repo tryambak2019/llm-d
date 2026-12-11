@@ -68,6 +68,10 @@ therefore do not rebuild or pull the GPU runtime. The existing immutable
 Topology 1 runtime remains reusable when its router, EPP, Envoy, vLLM, and model
 inputs are unchanged.
 
+The actor-image job is additionally change-filtered to the Dockerfile and the
+three Python files copied into that image. Harness, evidence, documentation,
+and Modal-control changes still run protocol tests but skip the actor build.
+
 No workflow allocates Modal CPU or GPU. A later local command must explicitly
 import an immutable image digest and start Modal.
 
@@ -115,14 +119,19 @@ The real Substrate gate defaults to deterministic external inference and never
 contacts Modal. Only after it passes should a live run be requested:
 
 ```bash
-# Explicit commands: stage is CPU-backed and cached; deploy may allocate GPU on use.
+# Confirm the redacted contract before contacting Modal.
+scripts/modal-runtime.sh config
+
+# Explicit commands: stage is CPU-backed and cached; deploy does not start GPU
+# compute until the authenticated endpoint receives a request.
 scripts/modal-runtime.sh stage
 scripts/modal-runtime.sh deploy
 
 export TOPOLOGY2_INFERENCE_URL='<private endpoint>/v1/completions'
 export MODAL_KEY='<proxy key>'
 export MODAL_SECRET='<proxy secret>'
-scripts/run-substrate.sh
+scripts/modal-runtime.sh preflight
+scripts/modal-runtime.sh run-live
 ```
 
 By default, `modal-runtime.sh` reuses the proven digest-pinned Topology 1 image
@@ -131,6 +140,16 @@ build. A new runtime is built only by manually dispatching the workflow with
 `build_modal_runtime=true`, after which its immutable digest can be supplied as
 `TOPOLOGY2_MODAL_IMAGE`. Modal Functions use `min_containers=0`, and no Modal
 command is called by GitHub Actions or the deterministic Substrate stage.
+
+The contract in `modal-config.json` is consumed by both the Modal server and
+the client preflight. It pins the runtime image, model revision, L4 GPU,
+single-container limit, scale-to-zero settings, timeouts, temperature, token
+cap, and five-actor trial size. `run-live` creates a timestamped evidence
+directory containing the redacted contract, client event stream, Substrate
+lifecycle events, comparison, and timestamped Modal logs. The server streams
+vLLM, EPP, and Envoy process output into Modal logs for RCA. Neither endpoint
+credentials nor the endpoint URL are written to evidence; only its host and
+path appear in the redacted contract.
 
 ## Boundaries
 

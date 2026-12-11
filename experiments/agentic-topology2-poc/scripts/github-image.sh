@@ -21,7 +21,7 @@ run_json() {
 }
 
 resolve_image() {
-  local run status conclusion sha digest
+  local run status conclusion digest
   run=$(run_json)
   status=$(jq -r .status <<<"$run")
   conclusion=$(jq -r '.conclusion // ""' <<<"$run")
@@ -29,8 +29,7 @@ resolve_image() {
     jq -r '"run=\(.databaseId) status=\(.status) conclusion=\(.conclusion // "-") url=\(.url)"' <<<"$run" >&2
     fail 'actor image is not ready; return later or set GITHUB_RUN_ID to a completed run'
   }
-  sha=$(jq -r .headSha <<<"$run")
-  digest=$(docker buildx imagetools inspect "$image_repo:sha-$sha" \
+  digest=$(docker buildx imagetools inspect "$image_repo:poc-topology2" \
     --format '{{json .Manifest.Digest}}' | tr -d '"')
   [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'could not resolve multi-architecture image digest'
   printf '%s@%s\n' "$image_repo" "$digest"

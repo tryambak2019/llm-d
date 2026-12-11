@@ -28,6 +28,33 @@ env:
   POC_ROOT: experiments/agentic-topology2-poc
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      actor-image: ${{ steps.filter.outputs.actor-image }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect actor runtime changes
+        id: filter
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          actor_image=false
+          if [[ "$EVENT_NAME" == push ]] && \
+             ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+               experiments/agentic-topology2-poc/Dockerfile \
+               experiments/agentic-topology2-poc/poc/__init__.py \
+               experiments/agentic-topology2-poc/poc/events.py \
+               experiments/agentic-topology2-poc/poc/tool_actor.py; then
+            actor_image=true
+          fi
+          echo "actor-image=$actor_image" >> "$GITHUB_OUTPUT"
+
   protocol-gate:
     runs-on: ubuntu-latest
     steps:
@@ -55,7 +82,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   actor-image:
-    needs: protocol-gate
+    if: ${{ needs.changes.outputs.actor-image == 'true' }}
+    needs:
+      - changes
+      - protocol-gate
     runs-on: ubuntu-latest
     steps:
       - name: Check out source

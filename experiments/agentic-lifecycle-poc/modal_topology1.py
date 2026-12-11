@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import subprocess
+import threading
 import time
 import traceback
 import urllib.error
@@ -23,10 +24,12 @@ from typing import Any
 
 import modal
 
-APP_NAME = "llmd-agentic-topology1"
-DEFAULT_IMAGE = "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c"
-MODEL_ID = "Qwen/Qwen3-1.7B"
-MODEL_REVISION = "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+CONFIG_PATH = Path(__file__).parents[1] / "agentic-topology2-poc" / "modal-config.json"
+LIVE_CONFIG = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+APP_NAME = LIVE_CONFIG["app"]
+DEFAULT_IMAGE = LIVE_CONFIG["runtime_image"]
+MODEL_ID = LIVE_CONFIG["model"]
+MODEL_REVISION = LIVE_CONFIG["model_revision"]
 MODEL_MOUNT = Path("/models")
 MODEL_DIR = MODEL_MOUNT / "qwen3-1.7b"
 RESULTS_MOUNT = Path("/results")
@@ -95,21 +98,48 @@ def _wait_for(description: str, predicate, timeout: float) -> Any:
 
 
 class _Process:
-    def __init__(self, name: str, command: list[str], run_dir: Path) -> None:
+    def __init__(
+        self,
+        name: str,
+        command: list[str],
+        run_dir: Path,
+        stream_logs: bool = False,
+    ) -> None:
         self.name = name
         self.command = command
         self.log_path = run_dir / f"{name}.log"
+        self.stream_logs = stream_logs
         self._log = None
+        self._log_thread: threading.Thread | None = None
         self.process: subprocess.Popen[str] | None = None
 
     def start(self) -> None:
         self._log = self.log_path.open("w")
-        self.process = subprocess.Popen(
-            self.command,
-            stdout=self._log,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
+        if self.stream_logs:
+            self.process = subprocess.Popen(
+                self.command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            self._log_thread = threading.Thread(target=self._copy_logs, daemon=True)
+            self._log_thread.start()
+        else:
+            self.process = subprocess.Popen(
+                self.command,
+                stdout=self._log,
+                stderr=subprocess.STDOUT,
+                text=True,
+            )
+
+    def _copy_logs(self) -> None:
+        assert self.process is not None and self.process.stdout is not None
+        assert self._log is not None
+        for line in self.process.stdout:
+            self._log.write(line)
+            self._log.flush()
+            print(f"[{self.name}] {line}", end="", flush=True)
 
     def assert_running(self) -> bool:
         if self.process is None:
@@ -128,6 +158,8 @@ class _Process:
                 self.process.kill()
                 self.process.wait(timeout=10)
         if self._log is not None:
+            if self._log_thread is not None:
+                self._log_thread.join(timeout=5)
             self._log.close()
 
 
@@ -185,7 +217,9 @@ def _prepare_configs(run_dir: Path) -> tuple[Path, Path]:
     return epp_config, envoy_config
 
 
-def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
+def _start_topology1_stack(
+    run_dir: Path, processes: list[_Process], *, stream_logs: bool = False
+) -> None:
     epp_config, envoy_config = _prepare_configs(run_dir)
     vllm = _Process(
         "vllm",
@@ -208,6 +242,7 @@ def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
             "--shutdown-timeout=30",
         ],
         run_dir,
+        stream_logs,
     )
     vllm.start()
     processes.append(vllm)
@@ -215,8 +250,7 @@ def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
         "vLLM readiness",
         lambda: (
             vllm.assert_running()
-            and _request("GET", "http://127.0.0.1:8000/v1/models", timeout=3)[0]
-            == 200
+            and _request("GET", "http://127.0.0.1:8000/v1/models", timeout=3)[0] == 200
         ),
         timeout=10 * 60,
     )
@@ -238,6 +272,7 @@ def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
             "--v=2",
         ],
         run_dir,
+        stream_logs,
     )
     epp.start()
     processes.append(epp)
@@ -268,6 +303,7 @@ def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
             str(envoy_config),
         ],
         run_dir,
+        stream_logs,
     )
     envoy.start()
     processes.append(envoy)
@@ -293,19 +329,23 @@ def _start_topology1_stack(run_dir: Path, processes: list[_Process]) -> None:
 
 @app.function(
     image=runtime_image,
-    gpu="L4",
+    gpu=LIVE_CONFIG["gpu"],
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
-    timeout=15 * 60,
-    startup_timeout=10 * 60,
-    max_containers=1,
-    min_containers=0,
-    buffer_containers=0,
+    timeout=LIVE_CONFIG["function_timeout_seconds"],
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    max_containers=LIVE_CONFIG["max_containers"],
+    min_containers=LIVE_CONFIG["min_containers"],
+    buffer_containers=LIVE_CONFIG["buffer_containers"],
     # Keep the sole container warm only long enough to bridge smoke and paired
     # arms. The orchestration explicitly stops the app after capture.
-    scaledown_window=5 * 60,
+    scaledown_window=LIVE_CONFIG["scaledown_window_seconds"],
 )
 @modal.concurrent(max_inputs=32)
-@modal.web_server(8081, startup_timeout=10 * 60, requires_proxy_auth=True)
+@modal.web_server(
+    8081,
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    requires_proxy_auth=LIVE_CONFIG["proxy_auth_required"],
+)
 def serve_topology1() -> None:
     """Expose the proven Envoy -> EPP -> vLLM route for a bounded run."""
     marker = MODEL_DIR / ".llmd-agentic-topology1.json"
@@ -314,13 +354,20 @@ def serve_topology1() -> None:
     run_dir = Path("/tmp") / f"topology1-endpoint-{int(time.time())}"
     run_dir.mkdir(parents=True)
     processes: list[_Process] = []
-    _start_topology1_stack(run_dir, processes)
+    _start_topology1_stack(run_dir, processes, stream_logs=True)
     print(
         json.dumps(
             {
                 "event": "topology1_endpoint_ready",
                 "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
                 "model": MODEL_ID,
+                "model_revision": MODEL_REVISION,
+                "gpu": LIVE_CONFIG["gpu"],
+                "max_containers": LIVE_CONFIG["max_containers"],
+                "min_containers": LIVE_CONFIG["min_containers"],
+                "proxy_auth_required": LIVE_CONFIG["proxy_auth_required"],
+                "scaledown_window_seconds": LIVE_CONFIG["scaledown_window_seconds"],
+                "live_config": LIVE_CONFIG,
                 "run_dir": str(run_dir),
             },
             sort_keys=True,

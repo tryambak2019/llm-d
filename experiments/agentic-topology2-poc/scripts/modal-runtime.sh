@@ -6,8 +6,10 @@ set -euo pipefail
 readonly root="$(cd "$(dirname "$0")/.." && pwd)"
 readonly repository_root="$(git -C "$root" rev-parse --show-toplevel)"
 readonly modal_app="$repository_root/experiments/agentic-lifecycle-poc/modal_topology1.py"
-readonly proven_image='ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c'
+readonly config="$root/modal-config.json"
+readonly proven_image="$(jq -r .runtime_image "$config")"
 readonly runtime_image="${TOPOLOGY2_MODAL_IMAGE:-$proven_image}"
+readonly modal_app_name="$(jq -r .app "$config")"
 modal=(uvx --from modal modal)
 
 [[ "$runtime_image" == *@sha256:* ]] || {
@@ -16,6 +18,19 @@ modal=(uvx --from modal modal)
 }
 
 case "${1:-}" in
+  config)
+    output="${2:-$root/artifacts/modal-live/config.json}"
+    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
+      python3 -m poc.modal_preflight --output "$output")
+    ;;
+  preflight)
+    output="${2:-$root/artifacts/modal-live/config.json}"
+    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
+      python3 -m poc.modal_preflight --require-live --output "$output")
+    ;;
+  status)
+    "${modal[@]}" app list --json
+    ;;
   stage)
     # CPU-only model download; Modal Volume marker makes repeats no-ops.
     (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
@@ -26,8 +41,40 @@ case "${1:-}" in
     (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
       "${modal[@]}" deploy "$modal_app")
     ;;
+  logs)
+    output="${2:-$root/artifacts/modal-live/modal.log}"
+    mkdir -p "$(dirname "$output")"
+    "${modal[@]}" app logs "$modal_app_name" --tail 1000 --timestamps \
+      --show-function-id --show-container-id > "$output"
+    printf 'Modal logs saved to %s\n' "$output"
+    ;;
+  run-live)
+    run_id="$(date -u +%Y%m%d-%H%M%S)"
+    output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/modal-live-$run_id}"
+    mkdir -p "$output_dir"
+    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
+      python3 -m poc.modal_preflight --require-live \
+      --output "$output_dir/config.json")
+    "${modal[@]}" app logs "$modal_app_name" --tail 1 --timestamps \
+      > "$output_dir/modal-preflight.log"
+    "${modal[@]}" app logs "$modal_app_name" -f --timestamps \
+      --show-function-id --show-container-id > "$output_dir/modal.log" 2>&1 &
+    logger_pid=$!
+    cleanup() {
+      kill "$logger_pid" >/dev/null 2>&1 || true
+      wait "$logger_pid" >/dev/null 2>&1 || true
+      "${modal[@]}" app logs "$modal_app_name" --tail 1000 --timestamps \
+        --show-function-id --show-container-id \
+        > "$output_dir/modal-tail.log" 2>&1 || true
+    }
+    trap cleanup EXIT
+    TOPOLOGY2_RESULTS_DIR="$output_dir" "$root/scripts/run-substrate.sh"
+    cleanup
+    trap - EXIT
+    printf 'Live evidence saved to %s\n' "$output_dir"
+    ;;
   *)
-    printf 'Usage: %s {stage|deploy}\n' "$0" >&2
+    printf 'Usage: %s {config|preflight|status|stage|deploy|logs|run-live}\n' "$0" >&2
     printf 'The default reuses the proven immutable Topology 1 runtime; set TOPOLOGY2_MODAL_IMAGE only for a new GitHub-built digest.\n' >&2
     exit 2
     ;;
