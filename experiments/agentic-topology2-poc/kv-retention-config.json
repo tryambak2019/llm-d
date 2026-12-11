@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "model": "Qwen/Qwen3-1.7B",
+  "gpu": "L4",
+  "session_context_tokens": 8192,
+  "maximum_prompt_token_error_fraction": 0.05,
+  "session_count_points": [1, 4, 8, 12, 16],
+  "independent_app_lifecycle_per_point": true,
+  "screening_repetitions_per_point": 1,
+  "boundary_confirmation_repetitions": 2,
+  "maximum_live_lifecycles": 7,
+  "pressure_context_tokens": 8192,
+  "pressure_requests": 20,
+  "pressure_concurrency": 2,
+  "seed_concurrency": 2,
+  "seed_output_tokens": 1,
+  "control_output_tokens": 1,
+  "replay_output_tokens": 32,
+  "settle_seconds": 3.0,
+  "request_timeout_seconds": 180,
+  "gates": {
+    "maximum_error_rate": 0.0,
+    "require_negative_control_miss": true,
+    "require_store_bytes": true,
+    "require_load_bytes": true,
+    "require_external_hit": true,
+    "maximum_allocation_failures": 0
+  },
+  "cost": {
+    "maximum_gpu_seconds_per_lifecycle": 600,
+    "l4_usd_per_second": 0.000222,
+    "maximum_gpu_usd_per_lifecycle": 0.135,
+    "maximum_aggregate_gpu_usd": 0.95,
+    "maximum_aggregate_modal_usd": 1.0
+  }
+}

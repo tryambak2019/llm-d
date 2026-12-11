@@ -11,6 +11,7 @@ readonly performance_config="$root/performance-config.json"
 readonly reliability_config="$root/reliability-config.json"
 readonly kv_offload_config="$root/kv-offload-config.json"
 readonly kv_screening_config="$root/kv-screening-config.json"
+readonly kv_retention_config="$root/kv-retention-config.json"
 readonly proven_image="$(jq -r .runtime_image "$config")"
 readonly runtime_image="${TOPOLOGY2_MODAL_IMAGE:-$proven_image}"
 readonly modal_app_name="$(jq -r .app "$config")"
@@ -259,8 +260,52 @@ case "${1:-}" in
       --output-dir "$output_dir")
     printf 'KV screening evidence saved to %s\n' "$output_dir"
     ;;
+  run-kv-retention-point)
+    session_count="${2:-}"
+    jq -e --argjson count "$session_count" \
+      '.session_count_points | index($count) != null' "$kv_retention_config" \
+      >/dev/null || {
+        printf 'Error: session count must be one of 1, 4, 8, 12, or 16\n' >&2
+        exit 2
+      }
+    run_id="$(date -u +%Y%m%d-%H%M%S)"
+    output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/modal-kv-retention-${session_count}-$run_id}"
+    mkdir -p "$output_dir"
+    cp "$kv_retention_config" "$output_dir/kv-retention-config.json"
+    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
+      python3 -m poc.modal_preflight --require-live \
+      --output "$output_dir/config.json")
+    "${modal[@]}" app logs "$modal_app_name" --tail 1 --timestamps \
+      > "$output_dir/modal-preflight.log"
+    "${modal[@]}" app logs "$modal_app_name" -f --timestamps \
+      --show-function-id --show-container-id > "$output_dir/modal.log" 2>&1 &
+    logger_pid=$!
+    cleanup() {
+      kill "$logger_pid" >/dev/null 2>&1 || true
+      wait "$logger_pid" >/dev/null 2>&1 || true
+      "${modal[@]}" app logs "$modal_app_name" --tail 1000 --timestamps \
+        --show-function-id --show-container-id \
+        > "$output_dir/modal-tail.log" 2>&1 || true
+      if [[ ${TOPOLOGY2_STOP_MODAL_AFTER_RUN:-1} == 1 ]]; then
+        "${modal[@]}" app stop "$modal_app_name" --yes \
+          > "$output_dir/modal-stop.log" 2>&1 || true
+      fi
+    }
+    trap cleanup EXIT
+    (cd "$root" && PYTHONPATH=. python3 -m poc.modal_warmup \
+      --output "$output_dir/warmup.json")
+    (cd "$root" && PYTHONPATH=. python3 -m poc.kv_retention_study \
+      --session-count "$session_count" --output-dir "$output_dir")
+    cleanup
+    trap - EXIT
+    (cd "$root" && PYTHONPATH=. python3 -m poc.metric_evidence \
+      --log "$output_dir/modal.log" --output-dir "$output_dir/metrics")
+    (cd "$root" && PYTHONPATH=. python3 -m poc.kv_retention_report \
+      --output-dir "$output_dir")
+    printf 'KV retention evidence saved to %s\n' "$output_dir"
+    ;;
   *)
-    printf 'Usage: %s {config|preflight|status|stage|deploy|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening}\n' "$0" >&2
+    printf 'Usage: %s {config|preflight|status|stage|deploy|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening|run-kv-retention-point SESSION_COUNT}\n' "$0" >&2
     printf 'The default reuses the proven immutable Topology 1 runtime; set TOPOLOGY2_MODAL_IMAGE only for a new GitHub-built digest.\n' >&2
     exit 2
     ;;

@@ -276,6 +276,50 @@ times. Seeding, pressure, and the fixed arrival series add session-specific
 delay, so the report includes the actual idle distribution and does not assume
 the two phases form non-overlapping cohorts.
 
+## Isolated CPU-tier retention sweep
+
+`kv-retention-config.json` predeclares the working-set boundary screen at 1,
+4, 8, 12, and 16 distinct exact 8K session prefixes. Every point starts in a
+fresh Modal app lifecycle, seeds only that point's working set, applies the
+same 20-by-8K pressure wave, checks an unseeded negative control, and then
+replays every seeded prefix. Independent lifecycles prevent retained blocks
+from an earlier point from changing a later result.
+
+Seed and pressure requests use a concurrency cap of two. The retention
+variable is cumulative unique KV volume; higher burst concurrency is outside
+this capacity gate and can introduce transport failures without adding useful
+capacity information.
+
+The generator places a unique identifier in the first KV block and fills the
+remaining context with a one-token repeated body. The study aborts unless the
+server-reported prompt-token count is within five percent of 8K; configured
+string length is not accepted as evidence of token count.
+
+The first stage runs every point once. If a first miss appears, only that point
+and the preceding passing point receive a second independent lifecycle. This
+adaptive stop rule caps the complete screen at seven lifecycles. A point passes
+only when request-aligned metrics show CPU load bytes and external hits during
+seeded replays, no such activity for the unseeded control, observed store
+bytes, zero request errors, and zero allocation failures.
+
+Deploy the offload endpoint before each point, then use the disposable-token
+wrapper:
+
+```bash
+PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+  --arm cpu-offload-retention \
+  --session-count 4 \
+  --endpoint '<offload endpoint>/v1/completions' \
+  --output-dir artifacts/modal-kv-retention-4-<run-id>
+```
+
+The wrapper stops the app after every point. Redeploying reuses the immutable
+runtime image and cached model volume while creating a clean HBM and CPU KV
+state. The contract permits at most 600 L4 seconds per lifecycle, $0.95 of
+aggregate L4 exposure, and $1.00 of aggregate Modal exposure. A one-lifecycle
+point is boundary-screening evidence; repeatability is claimed only after the
+predeclared confirmation run.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by

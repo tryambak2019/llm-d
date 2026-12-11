@@ -12,12 +12,20 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--arm",
-        choices=["hbm-only", "cpu-offload-prefetch", "cpu-offload-screening"],
+        choices=[
+            "hbm-only",
+            "cpu-offload-prefetch",
+            "cpu-offload-screening",
+            "cpu-offload-retention",
+        ],
         required=True,
     )
+    parser.add_argument("--session-count", type=int)
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
+    if args.arm == "cpu-offload-retention" and args.session_count is None:
+        parser.error("--session-count is required for the retention arm")
 
     import modal
 
@@ -36,6 +44,8 @@ def main() -> None:
         command = ["bash", str(root / "scripts/modal-runtime.sh")]
         if args.arm == "cpu-offload-screening":
             command.append("run-kv-screening")
+        elif args.arm == "cpu-offload-retention":
+            command.extend(["run-kv-retention-point", str(args.session_count)])
         else:
             command.extend(["run-kv-offload-arm", args.arm])
         subprocess.run(

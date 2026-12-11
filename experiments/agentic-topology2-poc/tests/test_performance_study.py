@@ -9,6 +9,13 @@ from unittest.mock import patch
 from poc.kv_offload_config import load_kv_offload_config, validate_kv_offload_config
 from poc.kv_offload_report import build_report
 from poc.kv_offload_study import exact_session_prompt
+from poc.kv_retention_aggregate import build_boundary_report
+from poc.kv_retention_config import (
+    load_kv_retention_config,
+    validate_kv_retention_config,
+)
+from poc.kv_retention_report import build_point_report
+from poc.kv_retention_study import retention_prompt
 from poc.kv_screening_config import (
     load_kv_screening_config,
     validate_kv_screening_config,
@@ -27,6 +34,137 @@ from poc.reliability_study import evaluate_points
 
 
 class PerformanceStudyTest(unittest.TestCase):
+    def test_kv_retention_aggregate_requires_confirmed_hit_and_miss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            point_dirs = []
+            for index, (count, passed) in enumerate(
+                ((1, True), (1, True), (4, False), (4, False)), 1
+            ):
+                target = root / str(index)
+                target.mkdir()
+                (target / "kv-retention-report.json").write_text(
+                    json.dumps(
+                        {
+                            "session_count": count,
+                            "retention_point_passed": passed,
+                            "connector_load_bytes_observed_total": 10 if passed else None,
+                            "external_prefix_cache_hits_observed": 1 if passed else 0,
+                            "replay_ttft_median_seconds": 0.5 if passed else 1.0,
+                            "replay_latency_median_seconds": 1.0 if passed else 1.5,
+                            "prompt_token_contract_passed": True,
+                            "replay_errors": 0,
+                            "offload_allocation_failures_observed": 0,
+                        }
+                    )
+                )
+                point_dirs.append(target)
+            report = build_boundary_report(point_dirs)
+        self.assertTrue(report["boundary_confirmed"])
+        self.assertEqual(report["confirmed_retained_session_lower_bound"], 1)
+        self.assertEqual(report["confirmed_miss_session_upper_bound"], 4)
+
+    def test_kv_retention_contract_is_isolated_adaptive_and_bounded(self):
+        config = load_kv_retention_config()
+        self.assertEqual(config["session_count_points"], [1, 4, 8, 12, 16])
+        self.assertTrue(config["independent_app_lifecycle_per_point"])
+        self.assertEqual(config["maximum_live_lifecycles"], 7)
+        self.assertLessEqual(
+            config["cost"]["maximum_gpu_usd_per_lifecycle"]
+            * config["maximum_live_lifecycles"],
+            config["cost"]["maximum_aggregate_gpu_usd"],
+        )
+        invalid = json.loads(json.dumps(config))
+        invalid["independent_app_lifecycle_per_point"] = False
+        self.assertTrue(validate_kv_retention_config(invalid))
+        self.assertEqual(
+            retention_prompt(128, 4, 1), retention_prompt(128, 4, 1)
+        )
+        self.assertNotEqual(
+            retention_prompt(128, 4, 1), retention_prompt(128, 4, 2)
+        )
+
+    def test_kv_retention_report_requires_request_aligned_promotion(self):
+        study = {
+            "model": "Qwen/Qwen3-1.7B",
+            "gpu": "L4",
+            "session_count": 1,
+            "elapsed_seconds": 20,
+            "seed_prompt_tokens": [8192],
+            "pressure_prompt_tokens": [8192] * 20,
+            "control": {
+                "started_epoch": 10,
+                "completed_epoch": 11,
+                "error_type": None,
+            },
+            "replays": [
+                {
+                    "started_epoch": 15,
+                    "completed_epoch": 16,
+                    "error_type": None,
+                    "ttft_seconds": 0.2,
+                    "latency_seconds": 0.5,
+                }
+            ],
+        }
+        samples = [
+            (9, 0, 0),
+            (13, 0, 0),
+            (14, 0, 0),
+            (18, 800, 64),
+        ]
+        metric_rows = [
+            {
+                "schema_version": 1,
+                "wall_time": wall_time,
+                "monotonic_ns": wall_time,
+                "errors": [],
+                "metrics": {
+                    "vllm:kv_offload_load_bytes_total": load_bytes,
+                    "vllm:external_prefix_cache_hits_total": hits,
+                },
+            }
+            for wall_time, load_bytes, hits in samples
+        ]
+        metric_summary = {
+            "sample_count": len(metric_rows),
+            "samples_with_errors": 0,
+            "gpu": {
+                "utilization_gpu_percent": {"minimum": 0, "maximum": 100, "mean": 50}
+            },
+            "vllm": {
+                "vllm:kv_offload_store_bytes_total": {
+                    "minimum": 0,
+                    "maximum": 1600,
+                    "mean": 800,
+                },
+                "vllm:kv_offload_load_bytes_total": {
+                    "minimum": 0,
+                    "maximum": 800,
+                    "mean": 200,
+                },
+                "vllm:external_prefix_cache_hits_total": {
+                    "minimum": 0,
+                    "maximum": 64,
+                    "mean": 16,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "metrics").mkdir()
+            (root / "kv-retention-study.json").write_text(json.dumps(study))
+            (root / "metrics/metric-summary.json").write_text(
+                json.dumps(metric_summary)
+            )
+            (root / "metrics/vllm-timeseries.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in metric_rows)
+            )
+            report = build_point_report(root)
+        self.assertTrue(report["retention_point_passed"])
+        self.assertTrue(report["negative_control_miss"])
+        self.assertEqual(report["replay_requests_with_load_bytes"], 1)
+
     def test_kv_screening_contract_is_balanced_and_bounded(self):
         config = load_kv_screening_config()
         policies = balanced_policy_order(45, config["random_seed"])
