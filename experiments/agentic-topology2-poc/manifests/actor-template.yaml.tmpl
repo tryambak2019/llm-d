@@ -1,0 +1,46 @@
+metadata:
+  atespace: ${TOPOLOGY2_NAMESPACE}
+  name: ${TOPOLOGY2_TEMPLATE}
+workerSelector:
+  matchLabels:
+    workload: agentic-topology2-poc
+containers:
+  - name: tool-actor
+    image: ${TOPOLOGY2_ACTOR_IMAGE}
+    command:
+      - python3
+      - -m
+      - poc.tool_actor
+      - --port=8080
+      - --database=/data/topology2.sqlite
+      - --identity-dir=/run/ate
+      - --actor-generation=1
+    wakeupProbe:
+      httpGet:
+        path: /readyz
+        port: 8080
+    volumeMounts:
+      - name: state
+        mountPath: /data
+      - name: system-info
+        mountPath: /run/ate
+volumes:
+  - name: state
+    durableDir: {}
+  - name: system-info
+    systemInfo:
+      dataSources:
+        - actorMetadata:
+            items:
+              - field: ACTOR_METADATA_FIELD_NAME
+                path: actor-name
+              - field: ACTOR_METADATA_FIELD_ATESPACE
+                path: atespace
+              - field: ACTOR_METADATA_FIELD_UID
+                path: actor-uid
+resources:
+  limits:
+    cpuMillicores: 500
+    memoryBytes: 268435456
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY

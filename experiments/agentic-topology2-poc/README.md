@@ -71,6 +71,57 @@ inputs are unchanged.
 No workflow allocates Modal CPU or GPU. A later local command must explicitly
 import an immutable image digest and start Modal.
 
+## Run the real Substrate gate
+
+Resolve the completed GitHub actor build without waiting in a terminal:
+
+```bash
+scripts/github-image.sh status
+export TOPOLOGY2_ACTOR_IMAGE="$(scripts/github-image.sh resolve)"
+export SUBSTRATE_WORKER_IMAGE='<existing worker image>'
+scripts/deploy-substrate.sh
+scripts/run-substrate.sh
+```
+
+The deployment is content-addressed. The image digest selects an immutable
+actor template, so rerunning the same stage reuses the template, actors, worker
+pool, and image layers. If the digest changes while fixed actor names still
+refer to an older template, deployment stops instead of silently mixing code
+versions; use a new `TOPOLOGY2_ACTOR_PREFIX` or deliberately replace them.
+
+The actor gets its name, atespace, and server-generated UID from a read-only
+SystemInfo volume and stores its SQLite database on a `durableDir`. It has no
+inference URL, model client, or credentials. With no EgressPolicy, network
+egress remains default-deny.
+
+`comparison.json` rejects a selective-wake trial if any lifecycle transition
+appears between trial start and completion of external inference/history. It
+also requires every actor to run, finish suspended, replay a duplicate without
+a second effect, and recover state after a suspend/resume.
+
+## Conditional Modal stage
+
+The real Substrate gate defaults to deterministic external inference and never
+contacts Modal. Only after it passes should a live run be requested:
+
+```bash
+# Explicit commands: stage is CPU-backed and cached; deploy may allocate GPU on use.
+scripts/modal-runtime.sh stage
+scripts/modal-runtime.sh deploy
+
+export TOPOLOGY2_INFERENCE_URL='<private endpoint>/v1/completions'
+export MODAL_KEY='<proxy key>'
+export MODAL_SECRET='<proxy secret>'
+scripts/run-substrate.sh
+```
+
+By default, `modal-runtime.sh` reuses the proven digest-pinned Topology 1 image
+and persistent model volume. It therefore does not request a new heavy GitHub
+build. A new runtime is built only by manually dispatching the workflow with
+`build_modal_runtime=true`, after which its immutable digest can be supplied as
+`TOPOLOGY2_MODAL_IMAGE`. Modal Functions use `min_containers=0`, and no Modal
+command is called by GitHub Actions or the deterministic Substrate stage.
+
 ## Boundaries
 
 - No GPU, KV-cache, TTFT, throughput, cost, or production claim is supported by

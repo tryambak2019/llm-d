@@ -1,0 +1,20 @@
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: agentic-topology2-poc
+  namespace: ${TOPOLOGY2_NAMESPACE}
+  labels:
+    workload: agentic-topology2-poc
+spec:
+  replicas: ${TOPOLOGY2_WORKER_REPLICAS}
+  workerImage: ${SUBSTRATE_WORKER_IMAGE}
+  sandboxClasses:
+    - name: gvisor
+  template:
+    resources:
+      limits:
+        cpu: "1"
+        memory: 1Gi
+      requests:
+        cpu: 100m
+        memory: 768Mi
