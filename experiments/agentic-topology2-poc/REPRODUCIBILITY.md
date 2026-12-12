@@ -106,6 +106,35 @@ The causal gate adds only harness behavior:
 The scripted producer is deliberately labelled as non-LLM evidence. It proves
 the orchestration and durability invariant while removing model variability.
 
+## Reusable CPU/GPU runtime build boundary
+
+The manually dispatched runtime job builds two Linux/AMD64 targets from one
+Dockerfile:
+
+| Target | Pinned vLLM 0.31.0 base | Runtime role |
+| --- | --- | --- |
+| `runtime-gpu` | `vllm/vllm-openai@sha256:a4a4c043...` | exact CUDA/L4 contract |
+| `runtime-cpu` | `vllm/vllm-openai-cpu@sha256:80242483...` | optional CPU functional gate |
+
+Each target has a separate GHCR BuildKit cache because its PyTorch and compiled
+vLLM layers are backend-specific. Both targets reuse the pinned EPP, Envoy, and
+configuration inputs. The workflow generates provenance and an SBOM, signs
+both final digests, and uploads one manifest binding the two images to the same
+source revision and their respective vLLM bases.
+
+Model weights remain outside the images in the revision-marked Modal Volume.
+This keeps image rebuilds independent of the invariant model snapshot and lets
+the CPU and GPU functions mount identical weights read-only. Modal imports only
+immutable `image@sha256` references. The CPU deployment is opt-in and does not
+start an inference container until its authenticated endpoint receives a
+request.
+
+CPU execution is not ordered before GPU execution as an acceptance dependency.
+It can add live model/tool evidence for a CPU-specific configuration, but it
+cannot validate CUDA initialization, L4 memory, GPU kernels, or the pinned GPU
+image. The deterministic gates followed by a bounded L4 preflight remain the
+shortest causal path to the L4 claim.
+
 ## Results that still require changes or additional integration
 
 | Desired claim | Missing evidence or capability | Correct change location |

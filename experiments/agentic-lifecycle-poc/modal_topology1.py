@@ -69,6 +69,16 @@ REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
 if "@sha256:" not in REGISTRY_IMAGE:
     raise ValueError("LLMD_TOPOLOGY1_IMAGE must be an immutable image@sha256 reference")
 runtime_image = modal.Image.from_registry(REGISTRY_IMAGE)
+CPU_REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_CPU_IMAGE")
+if CPU_REGISTRY_IMAGE is not None and "@sha256:" not in CPU_REGISTRY_IMAGE:
+    raise ValueError(
+        "LLMD_TOPOLOGY1_CPU_IMAGE must be an immutable image@sha256 reference"
+    )
+cpu_runtime_image = (
+    modal.Image.from_registry(CPU_REGISTRY_IMAGE)
+    if CPU_REGISTRY_IMAGE is not None
+    else None
+)
 model_volume = modal.Volume.from_name(
     "llmd-agentic-topology1-models", create_if_missing=True, version=2
 )
@@ -406,8 +416,11 @@ def _memory_sample() -> dict[str, float]:
 
 
 class _MetricsSampler:
-    def __init__(self, interval_seconds: float = 1.0) -> None:
+    def __init__(
+        self, interval_seconds: float = 1.0, *, include_gpu: bool = True
+    ) -> None:
         self.interval_seconds = interval_seconds
+        self.include_gpu = include_gpu
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -430,7 +443,7 @@ class _MetricsSampler:
                 vllm = {}
                 errors.append(f"vllm:{type(error).__name__}")
             try:
-                gpu = _gpu_sample()
+                gpu = _gpu_sample() if self.include_gpu else {}
             except (OSError, subprocess.SubprocessError, ValueError) as error:
                 gpu = {}
                 errors.append(f"gpu:{type(error).__name__}")
@@ -507,7 +520,9 @@ def _prepare_configs(run_dir: Path) -> tuple[Path, Path]:
     return epp_config, envoy_config
 
 
-def _vllm_command(kv_offload_bytes: int = 0) -> list[str]:
+def _vllm_command(
+    kv_offload_bytes: int = 0, *, include_gpu_metrics: bool = True
+) -> list[str]:
     command = [
         "vllm",
         "serve",
@@ -524,10 +539,10 @@ def _vllm_command(kv_offload_bytes: int = 0) -> list[str]:
         "--enable-auto-tool-choice",
         "--tool-call-parser=hermes",
         "--reasoning-parser=qwen3",
-        "--kv-cache-metrics",
-        "--enable-mfu-metrics",
         "--shutdown-timeout=30",
     ]
+    if include_gpu_metrics:
+        command.extend(["--kv-cache-metrics", "--enable-mfu-metrics"])
     if kv_offload_bytes:
         command.extend(
             [
@@ -554,11 +569,12 @@ def _start_topology1_stack(
     *,
     stream_logs: bool = False,
     kv_offload_bytes: int = 0,
+    hardware: str = "gpu",
 ) -> None:
     epp_config, envoy_config = _prepare_configs(run_dir)
     vllm = _Process(
         "vllm",
-        _vllm_command(kv_offload_bytes),
+        _vllm_command(kv_offload_bytes, include_gpu_metrics=hardware == "gpu"),
         run_dir,
         stream_logs,
     )
@@ -645,11 +661,19 @@ def _start_topology1_stack(
     )
 
 
-def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
+def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -> None:
     marker = MODEL_DIR / ".llmd-agentic-topology1.json"
     if not marker.exists():
         raise RuntimeError("model is not staged; run the stage entrypoint first")
-    mode = "cpu-offload" if kv_offload_bytes else "hbm-only"
+    if hardware not in {"cpu", "gpu"}:
+        raise ValueError(f"unsupported inference hardware: {hardware}")
+    if hardware == "cpu":
+        os.environ.setdefault("VLLM_CPU_KVCACHE_SPACE", "8")
+    mode = (
+        "cpu-inference"
+        if hardware == "cpu"
+        else ("cpu-offload" if kv_offload_bytes else "hbm-only")
+    )
     run_dir = Path("/tmp") / f"topology1-{mode}-{int(time.time())}"
     run_dir.mkdir(parents=True)
     processes: list[_Process] = []
@@ -658,17 +682,19 @@ def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
         processes,
         stream_logs=True,
         kv_offload_bytes=kv_offload_bytes,
+        hardware=hardware,
     )
-    metrics_sampler = _MetricsSampler()
+    metrics_sampler = _MetricsSampler(include_gpu=hardware == "gpu")
     metrics_sampler.start()
     print(
         json.dumps(
             {
                 "event": "topology1_endpoint_ready",
-                "image": os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE),
+                "image": (CPU_REGISTRY_IMAGE if hardware == "cpu" else REGISTRY_IMAGE),
                 "model": MODEL_ID,
                 "model_revision": MODEL_REVISION,
                 "gpu": LIVE_CONFIG["gpu"],
+                "inference_hardware": hardware,
                 "max_containers": LIVE_CONFIG["max_containers"],
                 "min_containers": LIVE_CONFIG["min_containers"],
                 "proxy_auth_required": LIVE_CONFIG["proxy_auth_required"],
@@ -711,6 +737,31 @@ def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
 def serve_topology1() -> None:
     """Expose the proven Envoy -> EPP -> vLLM route for a bounded run."""
     _serve_topology1_endpoint(0)
+
+
+if cpu_runtime_image is not None:
+
+    @app.function(
+        image=cpu_runtime_image,
+        cpu=8.0,
+        memory=MODAL_MEMORY_MIB,
+        volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
+        timeout=LIVE_CONFIG["function_timeout_seconds"],
+        startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+        max_containers=LIVE_CONFIG["max_containers"],
+        min_containers=LIVE_CONFIG["min_containers"],
+        buffer_containers=LIVE_CONFIG["buffer_containers"],
+        scaledown_window=LIVE_CONFIG["scaledown_window_seconds"],
+    )
+    @modal.concurrent(max_inputs=2)
+    @modal.web_server(
+        8081,
+        startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+        requires_proxy_auth=LIVE_CONFIG["proxy_auth_required"],
+    )
+    def serve_topology1_cpu() -> None:
+        """Expose the same pinned route with the vLLM CPU runtime."""
+        _serve_topology1_endpoint(0, hardware="cpu")
 
 
 @app.function(

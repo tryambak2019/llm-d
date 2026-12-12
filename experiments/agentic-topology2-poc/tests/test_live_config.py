@@ -84,6 +84,67 @@ class LiveConfigTest(unittest.TestCase):
                 files["peak"], process_cgroup / "memory.max_usage_in_bytes"
             )
 
+    def test_modal_runtime_has_distinct_pinned_cpu_and_gpu_images(self):
+        repository_root = Path(__file__).parents[3]
+        dockerfile = (
+            repository_root
+            / "experiments"
+            / "agentic-lifecycle-poc"
+            / "Dockerfile.modal"
+        ).read_text(encoding="utf-8")
+        workflow = (
+            repository_root / ".github" / "workflows" / "agentic-topology2-staged.yaml"
+        ).read_text(encoding="utf-8")
+        modal_source = (
+            repository_root
+            / "experiments"
+            / "agentic-lifecycle-poc"
+            / "modal_topology1.py"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("VLLM_GPU_IMAGE=docker.io/vllm/vllm-openai@sha256:", dockerfile)
+        self.assertIn(
+            "VLLM_CPU_IMAGE=docker.io/vllm/vllm-openai-cpu@sha256:",
+            dockerfile,
+        )
+        self.assertIn("FROM vllm-gpu AS runtime-gpu", dockerfile)
+        self.assertIn("FROM vllm-cpu AS runtime-cpu", dockerfile)
+        self.assertIn("target: runtime-gpu", workflow)
+        self.assertIn("target: runtime-cpu", workflow)
+        self.assertIn("modal-runtime-manifest", workflow)
+        self.assertIn('os.environ.get("LLMD_TOPOLOGY1_CPU_IMAGE")', modal_source)
+        self.assertIn("def serve_topology1_cpu()", modal_source)
+
+    def test_cpu_vllm_command_omits_gpu_only_metrics(self):
+        experiment_root = Path(__file__).parents[1]
+        modal_source_path = (
+            experiment_root.parent / "agentic-lifecycle-poc" / "modal_topology1.py"
+        )
+        module = ast.parse(modal_source_path.read_text(encoding="utf-8"))
+        function = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_vllm_command"
+        )
+        namespace = {
+            "json": json,
+            "MODEL_DIR": Path("/models/qwen3-1.7b"),
+            "MODEL_ID": "Qwen/Qwen3-1.7B",
+        }
+        exec(  # noqa: S102 - execute the extracted pure helper in isolation
+            compile(
+                ast.Module(body=[function], type_ignores=[]),
+                filename=str(modal_source_path),
+                mode="exec",
+            ),
+            namespace,
+        )
+        command = namespace["_vllm_command"](include_gpu_metrics=False)
+        self.assertNotIn("--kv-cache-metrics", command)
+        self.assertNotIn("--enable-mfu-metrics", command)
+        self.assertIn("--enable-auto-tool-choice", command)
+        self.assertIn("--tool-call-parser=hermes", command)
+
     def test_public_config_is_pinned_and_contains_no_secret(self):
         with patch.dict(
             "os.environ",

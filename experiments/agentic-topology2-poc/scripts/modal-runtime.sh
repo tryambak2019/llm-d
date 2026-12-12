@@ -15,6 +15,7 @@ readonly kv_retention_config="$root/kv-retention-config.json"
 readonly kv_tier_validation_config="$root/kv-tier-validation-config.json"
 readonly proven_image="$(jq -r .runtime_image "$config")"
 readonly runtime_image="${TOPOLOGY2_MODAL_IMAGE:-$proven_image}"
+readonly cpu_runtime_image="${TOPOLOGY2_MODAL_CPU_IMAGE:-}"
 readonly modal_app_name="$(jq -r .app "$config")"
 modal=(uvx --from modal modal)
 
@@ -45,6 +46,18 @@ case "${1:-}" in
   deploy)
     # First request can allocate a GPU; the endpoint scales back to zero.
     (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
+      "${modal[@]}" deploy "$modal_app")
+    ;;
+  deploy-cpu)
+    [[ "$cpu_runtime_image" == *@sha256:* ]] || {
+      printf 'Error: TOPOLOGY2_MODAL_CPU_IMAGE must be image@sha256:<digest>\n' >&2
+      exit 2
+    }
+    # Deployment imports the CPU image but does not start an inference
+    # container until the authenticated web endpoint receives a request.
+    (cd "$repository_root" && \
+      LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
+      LLMD_TOPOLOGY1_CPU_IMAGE="$cpu_runtime_image" \
       "${modal[@]}" deploy "$modal_app")
     ;;
   logs)
@@ -361,8 +374,8 @@ case "${1:-}" in
     printf 'KV tier validation evidence saved to %s\n' "$output_dir"
     ;;
   *)
-    printf 'Usage: %s {config|preflight|status|stage|deploy|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening|run-kv-retention-point SESSION_COUNT|run-kv-tier-validation LIFECYCLE_INDEX}\n' "$0" >&2
-    printf 'The default reuses the proven immutable Topology 1 runtime; set TOPOLOGY2_MODAL_IMAGE only for a new GitHub-built digest.\n' >&2
+    printf 'Usage: %s {config|preflight|status|stage|deploy|deploy-cpu|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening|run-kv-retention-point SESSION_COUNT|run-kv-tier-validation LIFECYCLE_INDEX}\n' "$0" >&2
+    printf 'The default reuses the proven immutable Topology 1 GPU runtime. Set TOPOLOGY2_MODAL_IMAGE or TOPOLOGY2_MODAL_CPU_IMAGE only to signed GitHub-built digests.\n' >&2
     exit 2
     ;;
 esac

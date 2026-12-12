@@ -73,13 +73,16 @@ jobs:
 
 1. Run protocol tests and upload deterministic evidence.
 2. Build, attest, sign, and cache the small Linux/AMD64 tool-actor image.
-3. Build the much larger Modal inference runtime only when a manual dispatch
-   sets `build_modal_runtime=true`.
+3. Build the much larger CPU and GPU Modal inference runtimes only when a
+   manual dispatch sets `build_modal_runtime=true`.
 
-The actor and Modal images use separate registry caches. Ordinary source changes
-therefore do not rebuild or pull the GPU runtime. The existing immutable
-Topology 1 runtime remains reusable when its router, EPP, Envoy, vLLM, and model
-inputs are unchanged.
+The actor, CPU Modal, and GPU Modal images use separate registry caches.
+Ordinary source changes therefore do not rebuild or pull either inference
+runtime. The CPU and GPU leaves pin separate vLLM 0.31.0 bases while sharing
+the same EPP, Envoy, and configuration inputs. The workflow signs both image
+digests and emits one manifest that records their source revision, build target,
+and vLLM base. The existing immutable Topology 1 GPU runtime remains reusable
+when its router, EPP, Envoy, vLLM, and model inputs are unchanged.
 
 The actor-image job is additionally change-filtered to the Dockerfile and the
 three Python files copied into that image. Harness, evidence, documentation,
@@ -187,6 +190,20 @@ build. A new runtime is built only by manually dispatching the workflow with
 `build_modal_runtime=true`, after which its immutable digest can be supplied as
 `TOPOLOGY2_MODAL_IMAGE`. Modal Functions use `min_containers=0`, and no Modal
 command is called by GitHub Actions or the deterministic Substrate stage.
+
+The same dispatch also publishes a separately pinned CPU runtime. Deploying it
+does not start an inference container:
+
+```bash
+export TOPOLOGY2_MODAL_IMAGE='ghcr.io/.../modal@sha256:...'
+export TOPOLOGY2_MODAL_CPU_IMAGE='ghcr.io/.../modal-cpu@sha256:...'
+scripts/modal-runtime.sh deploy-cpu
+```
+
+The CPU endpoint requests eight physical cores and 48 GiB of memory, uses the
+same model volume and native tool parser, and omits GPU-only telemetry. CPU
+inference is an optional functional gate, not a prerequisite or substitute for
+the pinned L4 result.
 
 The contract in `modal-config.json` is consumed by both the Modal server and
 the client preflight. It pins the runtime image, model revision, L4 GPU,

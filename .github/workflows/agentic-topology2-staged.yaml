@@ -152,6 +152,20 @@ jobs:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_modal_runtime }}
     needs: protocol-gate
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: gpu
+            target: runtime-gpu
+            image: llm-d-agentic-topology2-modal
+            cache: llm-d-agentic-topology2-modal
+            vllm_image: docker.io/vllm/vllm-openai@sha256:a4a4c0437bf7240089da5f08aa370c4aee17ae5290f7a3b468825ee26c4c3a6b
+          - runtime: cpu
+            target: runtime-cpu
+            image: llm-d-agentic-topology2-modal-cpu
+            cache: llm-d-agentic-topology2-modal-cpu
+            vllm_image: docker.io/vllm/vllm-openai-cpu@sha256:8024248339dc6878daa5349344ed29d49c8a6732f6bdf7400fda32ce33e4b30b
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -172,37 +186,89 @@ jobs:
         with:
           context: .
           file: experiments/agentic-lifecycle-poc/Dockerfile.modal
+          target: ${{ matrix.target }}
           platforms: linux/amd64
           push: true
           provenance: true
           sbom: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal:sha-${{ github.sha }}
-            ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal:poc-topology2
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:sha-${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:poc-topology2
           cache-from: |
-            type=registry,ref=ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal:buildcache
+            type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache
             type=registry,ref=ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology1:buildcache
-          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal:buildcache,mode=max
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache,mode=max
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
       - name: Sign immutable Modal runtime
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
 
       - name: Record immutable Modal runtime
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology2-modal
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: printf '%s@%s\n' "$IMAGE" "$DIGEST" | tee modal-image-ref.txt >> "$GITHUB_STEP_SUMMARY"
+          RUNTIME: ${{ matrix.runtime }}
+          TARGET: ${{ matrix.target }}
+          VLLM_IMAGE: ${{ matrix.vllm_image }}
+        run: |
+          jq -n \
+            --arg runtime "$RUNTIME" \
+            --arg target "$TARGET" \
+            --arg image "$IMAGE@$DIGEST" \
+            --arg vllm_image "$VLLM_IMAGE" \
+            --arg source_revision "$GITHUB_SHA" \
+            '{
+              runtime: $runtime,
+              target: $target,
+              image: $image,
+              vllm_image: $vllm_image,
+              source_revision: $source_revision
+            }' | tee "modal-$RUNTIME-image.json"
+          printf '%s: %s@%s\n' "$RUNTIME" "$IMAGE" "$DIGEST" \
+            >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Modal runtime reference
         uses: actions/upload-artifact@v7
         with:
-          name: topology2-modal-image-ref
-          path: modal-image-ref.txt
+          name: topology2-modal-${{ matrix.runtime }}-image-ref
+          path: modal-${{ matrix.runtime }}-image.json
+          if-no-files-found: error
+          retention-days: 30
+
+  modal-runtime-manifest:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_modal_runtime }}
+    needs: modal-runtime-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download immutable runtime references
+        uses: actions/download-artifact@v8
+        with:
+          pattern: topology2-modal-*-image-ref
+          path: runtime-images
+          merge-multiple: true
+
+      - name: Assemble CPU/GPU runtime manifest
+        run: |
+          jq -s \
+            --arg source_revision "$GITHUB_SHA" \
+            '{
+              schema_version: 1,
+              source_revision: $source_revision,
+              images: (map({key: .runtime, value: .image}) | from_entries),
+              builds: sort_by(.runtime)
+            }' runtime-images/modal-*-image.json \
+            | tee topology2-modal-runtime-manifest.json \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload CPU/GPU runtime manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: topology2-modal-runtime-manifest-${{ github.sha }}
+          path: topology2-modal-runtime-manifest.json
           if-no-files-found: error
           retention-days: 30
