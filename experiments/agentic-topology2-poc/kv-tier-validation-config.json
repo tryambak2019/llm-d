@@ -2,7 +2,9 @@
   "schema_version": 1,
   "model": "Qwen/Qwen3-1.7B",
   "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
-  "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c",
+  "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
+  "vllm_version": "0.31.0",
+  "modal_client_version": "1.7.0",
   "gpu": "L4",
   "modal_memory_bytes": 51539607552,
   "maximum_memory_peak_bytes": 47244640256,
@@ -48,7 +50,9 @@
   "cost": {
     "maximum_gpu_seconds_per_lifecycle": 600,
     "maximum_aggregate_gpu_seconds": 1200,
-    "l4_usd_per_second": 0.000222,
+    "l4_usd_per_second": 0.000206,
+    "memory_usd_per_gib_second": 0.00000222,
+    "cpu_usd_per_core_second": 0.0000131,
     "maximum_gpu_usd_per_lifecycle": 0.135,
     "maximum_aggregate_gpu_usd": 0.27,
     "maximum_aggregate_modal_usd": 0.40

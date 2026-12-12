@@ -287,7 +287,8 @@ python3 -m poc.kv_offload_report \
   --output <comparison.json>
 ```
 
-For live runs, invoke `poc.modal_proxy_run` with `uvx --from modal python`.
+For live runs, invoke `poc.modal_proxy_run` with
+`uvx --from 'modal==1.7.0' python`.
 It creates a disposable proxy token, scopes it only to `main`, passes it to the
 child process in memory, and deletes it in a `finally` block. Credentials are
 not copied into this harness or written to evidence.
@@ -324,7 +325,7 @@ With the offload endpoint deployed, the disposable-token wrapper runs the
 study and stops the app:
 
 ```bash
-PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
   --arm cpu-offload-screening \
   --endpoint '<offload endpoint>/v1/completions' \
   --output-dir artifacts/modal-kv-screening-<run-id>
@@ -374,7 +375,7 @@ Deploy the offload endpoint before each point, then use the disposable-token
 wrapper:
 
 ```bash
-PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
   --arm cpu-offload-retention \
   --session-count 4 \
   --endpoint '<offload endpoint>/v1/completions' \
@@ -417,11 +418,30 @@ failures, error-free bracketed telemetry with no gap above 2.5 seconds, and
 four complete replays. Cgroup `memory.peak` must not exceed 44 GiB. Sampled
 process-tree RSS is diagnostic; cgroup `memory.peak` is authoritative.
 
+Before the 29-request workload, the harness queries Modal's deployed Function
+metadata and requires the configured URL to belong to
+`serve_topology1_offload_24g`. One authenticated warm-up then triggers the only
+GPU container. The harness requires an exact runtime attestation for the signed
+image digest, model revision, vLLM 0.31.0, L4 identity, 48 GiB cgroup limit,
+24 GiB connector, one-second sampler, and every counter used by the report.
+Failure stops the app before seed or pressure traffic begins.
+
+Logs are scoped to that Function and retain Function and container IDs. The
+evidence bundle also includes Modal Function info, calls, stats, provider CPU,
+memory and GPU metrics, the full streamed and tail logs, NVIDIA identity,
+package versions, the vLLM command, request timings, cgroup memory, process-tree
+RSS, and all request-aligned connector counter windows. The GPU-time bound is
+the conservative client wall-clock interval from the request that can allocate
+the GPU through successful `modal app stop`, not merely study execution time.
+Provider statistics are best-effort and may be delayed; first-party logs and
+cgroup/vLLM samples are the validity source, while provider exports are retained
+for RCA and later billing reconciliation.
+
 The Modal deployment exposes `serve_topology1_offload_24g`. Deploy a fresh app
 lifecycle before each run, then use the disposable-token wrapper:
 
 ```bash
-PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
   --arm cpu-offload-tier-validation \
   --lifecycle-index 1 \
   --endpoint '<24 GiB offload endpoint>/v1/completions' \

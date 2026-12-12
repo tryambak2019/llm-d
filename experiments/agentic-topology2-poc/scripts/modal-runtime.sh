@@ -17,7 +17,8 @@ readonly proven_image="$(jq -r .runtime_image "$config")"
 readonly runtime_image="${TOPOLOGY2_MODAL_IMAGE:-$proven_image}"
 readonly cpu_runtime_image="${TOPOLOGY2_MODAL_CPU_IMAGE:-}"
 readonly modal_app_name="$(jq -r .app "$config")"
-modal=(uvx --from modal modal)
+readonly modal_client_version="1.7.0"
+modal=(uvx --from "modal==$modal_client_version" modal)
 
 [[ "$runtime_image" == *@sha256:* ]] || {
   printf 'Error: TOPOLOGY2_MODAL_IMAGE must be image@sha256:<digest>\n' >&2
@@ -324,6 +325,10 @@ case "${1:-}" in
       printf 'Error: lifecycle index must be 1 or 2\n' >&2
       exit 2
     }
+    [[ ${TOPOLOGY2_STOP_MODAL_AFTER_RUN:-1} == 1 ]] || {
+      printf 'Error: tier validation requires app stop for bounded cost accounting\n' >&2
+      exit 2
+    }
     run_id="$(date -u +%Y%m%d-%H%M%S)"
     output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/modal-kv-tier-validation-${lifecycle_index}-$run_id}"
     mkdir -p "$output_dir"
@@ -331,38 +336,104 @@ case "${1:-}" in
     (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
       python3 -m poc.modal_preflight --require-live \
       --output "$output_dir/config.json")
+    function_ref="$modal_app_name/serve_topology1_offload_24g"
     "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
-    "${modal[@]}" app logs "$modal_app_name" --tail 1 --timestamps \
+    "${modal[@]}" function info "$function_ref" --json \
+      > "$output_dir/modal-function-info.json"
+    (cd "$root" && PYTHONPATH=. python3 -m poc.kv_tier_runtime_preflight \
+      --function-info "$output_dir/modal-function-info.json" \
+      --output "$output_dir/deployment-preflight.json")
+    "${modal[@]}" function logs "$function_ref" --tail 1 --timestamps \
       > "$output_dir/modal-preflight.log"
-    "${modal[@]}" app logs "$modal_app_name" -f --timestamps \
+    "${modal[@]}" function logs "$function_ref" -f --timestamps \
       --show-function-id --show-container-id > "$output_dir/modal.log" 2>&1 &
     logger_pid=$!
+    gpu_started_epoch=0
+    gpu_started_iso=""
+    watchdog_pid=0
+    cleanup_done=0
     cleanup() {
+      if [[ "$cleanup_done" == 1 ]]; then
+        return
+      fi
+      cleanup_done=1
+      if [[ "$watchdog_pid" != 0 ]]; then
+        kill "$watchdog_pid" >/dev/null 2>&1 || true
+        wait "$watchdog_pid" >/dev/null 2>&1 || true
+      fi
       kill "$logger_pid" >/dev/null 2>&1 || true
       wait "$logger_pid" >/dev/null 2>&1 || true
-      "${modal[@]}" app logs "$modal_app_name" --tail 1000 --timestamps \
+      "${modal[@]}" function logs "$function_ref" --tail 1000 --timestamps \
         --show-function-id --show-container-id \
         > "$output_dir/modal-tail.log" 2>&1 || true
-      if [[ ${TOPOLOGY2_STOP_MODAL_AFTER_RUN:-1} == 1 ]]; then
+      stop_status=0
+      if [[ -f "$output_dir/gpu-watchdog-stop-succeeded" ]]; then
+        cp "$output_dir/gpu-watchdog-stop.log" "$output_dir/modal-stop.log"
+      else
         "${modal[@]}" app stop "$modal_app_name" --yes \
-          > "$output_dir/modal-stop.log" 2>&1 || true
+          > "$output_dir/modal-stop.log" 2>&1 || stop_status=$?
       fi
       "${modal[@]}" app list --json \
         > "$output_dir/modal-app-state-after.json" 2>/dev/null || true
+      if [[ "$gpu_started_epoch" != 0 ]]; then
+        gpu_stopped_epoch="$(date -u +%s)"
+        gpu_stopped_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        watchdog_triggered=false
+        if [[ -f "$output_dir/gpu-watchdog-triggered" ]]; then
+          watchdog_triggered=true
+        fi
+        jq -n \
+          --arg started_at "$gpu_started_iso" \
+          --arg stopped_at "$gpu_stopped_iso" \
+          --argjson started_epoch "$gpu_started_epoch" \
+          --argjson stopped_epoch "$gpu_stopped_epoch" \
+          --argjson stop_status "$stop_status" \
+          --argjson watchdog_triggered "$watchdog_triggered" \
+          '{schema_version: 1, basis: "client wall-clock from request that triggers GPU allocation through app-stop completion, rounded up one second", started_at: $started_at, stopped_at: $stopped_at, started_epoch: $started_epoch, stopped_epoch: $stopped_epoch, upper_bound_seconds: (1 + $stopped_epoch - $started_epoch), app_stop_status: $stop_status, watchdog_triggered: $watchdog_triggered}' \
+          > "$output_dir/gpu-window.json"
+        "${modal[@]}" function calls "$function_ref" \
+          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
+          > "$output_dir/modal-function-calls.json" 2> "$output_dir/modal-function-calls.err" || true
+        "${modal[@]}" function stats "$function_ref" \
+          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
+          > "$output_dir/modal-function-stats.json" 2> "$output_dir/modal-function-stats.err" || true
+        "${modal[@]}" function metrics "$function_ref" \
+          --group containers --group cpu --group memory --group gpu \
+          --since "$gpu_started_iso" --until "$gpu_stopped_iso" \
+          --bucket-size 1m --json \
+          > "$output_dir/modal-function-metrics.json" 2> "$output_dir/modal-function-metrics.err" || true
+      fi
+      return "$stop_status"
     }
     trap cleanup EXIT
+    gpu_started_epoch="$(date -u +%s)"
+    gpu_started_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    maximum_gpu_seconds="$(jq -r .cost.maximum_gpu_seconds_per_lifecycle \
+      "$kv_tier_validation_config")"
+    (
+      sleep "$maximum_gpu_seconds"
+      touch "$output_dir/gpu-watchdog-triggered"
+      if "${modal[@]}" app stop "$modal_app_name" --yes \
+        > "$output_dir/gpu-watchdog-stop.log" 2>&1; then
+        touch "$output_dir/gpu-watchdog-stop-succeeded"
+      else
+        touch "$output_dir/gpu-watchdog-stop-failed"
+      fi
+    ) &
+    watchdog_pid=$!
     (cd "$root" && PYTHONPATH=. python3 -m poc.modal_warmup \
       --output "$output_dir/warmup.json")
-    for _ in {1..10}; do
-      if rg -q 'topology2_metric_sample' "$output_dir/modal.log"; then
+    for _ in {1..30}; do
+      metric_samples="$(rg -c 'topology2_metric_sample' "$output_dir/modal.log" || true)"
+      if [[ "$metric_samples" -ge 2 ]] && \
+        rg -q 'topology1_endpoint_ready' "$output_dir/modal.log"; then
         break
       fi
       sleep 1
     done
-    rg -q 'topology2_metric_sample' "$output_dir/modal.log" || {
-      printf 'Error: Modal warmup produced no structured metric samples\n' >&2
-      exit 1
-    }
+    (cd "$root" && PYTHONPATH=. python3 -m poc.kv_tier_runtime_preflight \
+      --log "$output_dir/modal.log" \
+      --output "$output_dir/runtime-preflight.json")
     (cd "$root" && PYTHONPATH=. python3 -m poc.kv_tier_validation_study \
       --lifecycle-index "$lifecycle_index" --output-dir "$output_dir")
     cleanup

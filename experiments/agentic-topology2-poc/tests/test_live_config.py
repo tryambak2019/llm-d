@@ -114,6 +114,8 @@ class LiveConfigTest(unittest.TestCase):
         self.assertIn("modal-runtime-manifest", workflow)
         self.assertIn('os.environ.get("LLMD_TOPOLOGY1_CPU_IMAGE")', modal_source)
         self.assertIn("def serve_topology1_cpu()", modal_source)
+        self.assertIn("KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600", modal_source)
+        self.assertIn("timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS", modal_source)
 
     def test_cpu_vllm_command_omits_gpu_only_metrics(self):
         experiment_root = Path(__file__).parents[1]

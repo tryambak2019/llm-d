@@ -43,6 +43,8 @@ def _write_lifecycle(
     load_overshoot: int = 0,
     omit_sample_at: int | None = None,
     memory_peak: int = 40 * 1024**3,
+    gpu_seconds: int = 100,
+    app_stop_status: int = 0,
     function_id: str | None = None,
     task_id: str | None = None,
 ) -> None:
@@ -91,6 +93,18 @@ def _write_lifecycle(
             ]
         )
     )
+    (root / "gpu-window.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "started_epoch": 1,
+                "stopped_epoch": 1 + gpu_seconds,
+                "upper_bound_seconds": gpu_seconds,
+                "app_stop_status": app_stop_status,
+                "watchdog_triggered": False,
+            }
+        )
+    )
 
     block_bytes = config["kv_block_tokens"] * config["kv_bytes_per_token"]
     expected_store = (4 * 127 + 21 * 128) * block_bytes
@@ -106,6 +120,7 @@ def _write_lifecycle(
             "vllm:kv_offload_load_bytes_total": completed_replays * replay_load,
             "vllm:kv_offload_load_time_total": completed_replays * 0.1,
             "vllm:external_prefix_cache_hits_total": completed_replays * 8128,
+            "vllm:kv_offload_allocation_failure_total": 0,
         }
         if load_overshoot and completed_replays:
             metrics["vllm:kv_offload_load_bytes_total"] += load_overshoot
@@ -131,6 +146,8 @@ def _write_lifecycle(
         "gpu": config["gpu"],
         "kv_offload_bytes": config["cpu_offload_bytes"],
         "modal_memory_bytes": config["modal_memory_bytes"],
+        "runtime_versions": {"vllm": config["vllm_version"]},
+        "metrics_sample_seconds": config["metrics_sample_seconds"],
         "process_pid": 1,
         "cgroup_identity": "0::/",
     }
@@ -219,6 +236,20 @@ class KvTierValidationTest(unittest.TestCase):
             report = build_report(root)
         self.assertFalse(report["lifecycle_passed"])
         self.assertIn("memory-peak", report["stop_reasons"])
+
+    def test_gpu_time_and_app_stop_are_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "one"
+            _write_lifecycle(root, 1, gpu_seconds=601)
+            report = build_report(root)
+        self.assertFalse(report["lifecycle_passed"])
+        self.assertIn("gpu-time-cap", report["stop_reasons"])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "one"
+            _write_lifecycle(root, 1, app_stop_status=1)
+            report = build_report(root)
+        self.assertFalse(report["lifecycle_valid"])
+        self.assertIn("app-stop", report["invalid_reasons"])
 
     def test_request_reconciliation_failure_invalidates_lifecycle(self):
         with tempfile.TemporaryDirectory() as directory:

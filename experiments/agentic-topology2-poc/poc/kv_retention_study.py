@@ -89,7 +89,7 @@ class KvRetentionStudy:
                 request_id,
             )
             record["error_type"] = None
-        except (OSError, TimeoutError, json.JSONDecodeError) as error:
+        except (OSError, TimeoutError, json.JSONDecodeError, RuntimeError) as error:
             record |= {
                 "http_status": getattr(error, "code", None),
                 "completion_id": None,

@@ -158,6 +158,7 @@ def _modal_app_identity(path: Path, app_name: str) -> dict[str, Any] | None:
 
 def build_report(output_dir: Path) -> dict[str, Any]:
     config = load_kv_tier_validation_config()
+    gpu_window = json.loads((output_dir / "gpu-window.json").read_text())
     study = json.loads((output_dir / "kv-retention-study.json").read_text())
     requests = _load_jsonl(output_dir / "retention-request-results.jsonl")
     samples = _load_jsonl(output_dir / "metrics/vllm-timeseries.jsonl")
@@ -247,12 +248,14 @@ def build_report(output_dir: Path) -> dict[str, Any]:
     telemetry_contiguous = (
         maximum_gap is not None and maximum_gap <= config["maximum_metric_gap_seconds"]
     )
-    allocation_values = [
-        _family_value(sample, "vllm:kv_offload_allocation_failure_total")
-        for sample in samples
-    ]
-    emitted_allocations = [value for value in allocation_values if value is not None]
-    allocation_failures = max(emitted_allocations, default=0.0)
+    allocation_window = _counter_window(
+        samples,
+        "vllm:kv_offload_allocation_failure_total",
+        study["baseline_epoch"],
+        final_end,
+        config["maximum_metric_gap_seconds"],
+    )
+    allocation_failures = allocation_window["delta"]
     memory_maximum = _summary_maximum(
         metric_summary, "memory", "cgroup_memory_max_bytes"
     )
@@ -271,7 +274,17 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         and event.get("gpu") == config["gpu"]
         and event.get("kv_offload_bytes") == config["cpu_offload_bytes"]
         and event.get("modal_memory_bytes") == config["modal_memory_bytes"]
+        and (event.get("runtime_versions") or {}).get("vllm")
+        == config["vllm_version"]
+        and event.get("metrics_sample_seconds") == config["metrics_sample_seconds"]
         for event in ready_events
+    )
+    gpu_upper_bound_seconds = gpu_window["upper_bound_seconds"]
+    gpu_cost_usd = gpu_upper_bound_seconds * config["cost"]["l4_usd_per_second"]
+    memory_cost_usd = (
+        gpu_upper_bound_seconds
+        * (config["modal_memory_bytes"] / 1024**3)
+        * config["cost"]["memory_usd_per_gib_second"]
     )
     negative_control_miss = all(
         control_windows[name]["valid"] and control_windows[name]["delta"] == 0
@@ -294,6 +307,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "request-errors": request_errors == 0,
         "prompt-token-contract": prompt_contract_passed,
         "evidence-windows": evidence_windows_valid,
+        "allocation-counter-window": allocation_window["valid"],
         "telemetry-contiguous": telemetry_contiguous,
         "telemetry-errors": metric_summary["samples_with_errors"] == 0,
         "memory-limit": memory_minimum
@@ -303,6 +317,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "process-tree-rss": process_tree_rss_peak is not None,
         "single-function": len(metric_summary.get("modal_function_ids") or []) == 1,
         "single-container-task": len(metric_summary.get("modal_task_ids") or []) == 1,
+        "app-stop": gpu_window.get("app_stop_status") == 0,
     }
     outcome_checks = {
         "pre-replay-store-bytes": store_window["bytes"]["valid"]
@@ -314,6 +329,11 @@ def build_report(output_dir: Path) -> dict[str, Any]:
             row["retention_status"] == "complete" for row in replay_rows
         ),
         "allocation-failures": allocation_failures == 0,
+        "gpu-time-cap": gpu_upper_bound_seconds
+        <= config["cost"]["maximum_gpu_seconds_per_lifecycle"],
+        "gpu-watchdog-not-triggered": gpu_window.get("watchdog_triggered") is False,
+        "gpu-cost-cap": gpu_cost_usd
+        <= config["cost"]["maximum_gpu_usd_per_lifecycle"],
         "memory-peak": memory_peak is not None
         and memory_peak <= config["maximum_memory_peak_bytes"],
     }
@@ -353,8 +373,14 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "maximum_metric_gap_seconds_observed": maximum_gap,
         "metric_sample_count": metric_summary["sample_count"],
         "metric_samples_with_errors": metric_summary["samples_with_errors"],
-        "allocation_failure_counter_emitted": bool(emitted_allocations),
+        "allocation_failure_counter_emitted": allocation_window["valid"],
+        "allocation_failure_window": allocation_window,
         "allocation_failures_observed": allocation_failures,
+        "gpu_window": gpu_window,
+        "gpu_upper_bound_seconds": gpu_upper_bound_seconds,
+        "estimated_gpu_cost_usd": gpu_cost_usd,
+        "estimated_memory_cost_usd": memory_cost_usd,
+        "estimated_modal_cost_excluding_cpu_usd": gpu_cost_usd + memory_cost_usd,
         "cgroup_memory_max_bytes": memory_maximum,
         "cgroup_memory_peak_bytes": memory_peak,
         "process_tree_sampled_peak_rss_bytes": process_tree_rss_peak,
@@ -372,6 +398,8 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "interpretation_limits": [
             "process-tree RSS is a sampled diagnostic; cgroup memory.peak is authoritative",
             "connector store/load time counters are not user-visible request latency",
+            "GPU time is a conservative client wall-clock bound from the triggering request through app-stop completion",
+            "Modal CPU cost is retained in provider metrics but excluded from the immediate estimate because billing data can be delayed",
             "the result applies only to the pinned model, image, L4, tier size, and workload",
         ],
         "credentials_recorded": False,

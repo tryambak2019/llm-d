@@ -9,9 +9,11 @@ This validates live inference routing; it does not run Agent Substrate actors.
 from __future__ import annotations
 
 import contextlib
+import importlib.metadata
 import json
 import math
 import os
+import platform
 import shutil
 import subprocess
 import threading
@@ -40,7 +42,7 @@ EMBEDDED_LIVE_CONFIG = {
     "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
     "proxy_auth_required": True,
     "repetitions": 1,
-    "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c",
+    "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
     "scaledown_window_seconds": 300,
     "startup_timeout_seconds": 600,
     "temperature": 0,
@@ -63,6 +65,7 @@ RESULTS_MOUNT = Path("/results")
 CONFIG_ROOT = Path("/opt/llmd-topology1")
 KV_OFFLOAD_BYTES = 20 * 1024**3
 KV_TIER_VALIDATION_OFFLOAD_BYTES = 24 * 1024**3
+KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600
 MODAL_MEMORY_MIB = 48 * 1024
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
@@ -293,6 +296,33 @@ def _gpu_sample() -> dict[str, float]:
     if len(values) != len(names):
         raise ValueError("unexpected nvidia-smi sample")
     return {name: float(value) for name, value in zip(names, values)}
+
+
+def _gpu_identity() -> dict[str, str]:
+    output = subprocess.run(
+        [
+            "nvidia-smi",
+            "--query-gpu=name,uuid,driver_version",
+            "--format=csv,noheader,nounits",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=5,
+    ).stdout.strip()
+    values = [value.strip() for value in output.split(",")]
+    if len(values) != 3:
+        raise ValueError("unexpected nvidia-smi identity")
+    return dict(zip(("name", "uuid", "driver_version"), values))
+
+
+def _runtime_versions() -> dict[str, str]:
+    return {
+        "python": platform.python_version(),
+        "vllm": importlib.metadata.version("vllm"),
+        "torch": importlib.metadata.version("torch"),
+        "transformers": importlib.metadata.version("transformers"),
+    }
 
 
 def _cgroup_identity() -> str:
@@ -705,6 +735,17 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
                 "process_pid": os.getpid(),
                 "process_started_monotonic_ns": time.monotonic_ns(),
                 "cgroup_identity": _cgroup_identity(),
+                "gpu_identity": _gpu_identity() if hardware == "gpu" else None,
+                "runtime_versions": _runtime_versions(),
+                "vllm_command": _vllm_command(
+                    kv_offload_bytes, include_gpu_metrics=hardware == "gpu"
+                ),
+                "metrics_sample_seconds": metrics_sampler.interval_seconds,
+                "function_timeout_seconds": (
+                    KV_TIER_VALIDATION_TIMEOUT_SECONDS
+                    if kv_offload_bytes == KV_TIER_VALIDATION_OFFLOAD_BYTES
+                    else LIVE_CONFIG["function_timeout_seconds"]
+                ),
                 "live_config": LIVE_CONFIG,
                 "run_dir": str(run_dir),
             },
@@ -792,7 +833,7 @@ def serve_topology1_offload() -> None:
     gpu=LIVE_CONFIG["gpu"],
     memory=MODAL_MEMORY_MIB,
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
-    timeout=LIVE_CONFIG["function_timeout_seconds"],
+    timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS,
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
     max_containers=LIVE_CONFIG["max_containers"],
     min_containers=LIVE_CONFIG["min_containers"],

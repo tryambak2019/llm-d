@@ -14,7 +14,7 @@ readonly results_volume='llmd-agentic-topology1-results'
 
 gpu=${MODAL_GPU:-L4}
 poll_seconds=${GITHUB_POLL_SECONDS:-15}
-modal=(uvx --from modal modal)
+modal=(uvx --from "modal==1.7.0" modal)
 
 usage() {
   cat <<'EOF'

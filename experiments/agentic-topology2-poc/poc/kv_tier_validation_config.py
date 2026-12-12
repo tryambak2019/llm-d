@@ -29,10 +29,14 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         errors.append("the pinned model revision is required")
     image = config.get("runtime_image", "")
     if image != (
-        "ghcr.io/tryambak2019/llm-d-agentic-topology1@sha256:"
-        "8f845da2e36bb1d19fdad743afa6e0eb6dbdbf4f682141ed6c500a378124987c"
+        "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:"
+        "077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03"
     ):
         errors.append("the exact pinned runtime image is required")
+    if config.get("vllm_version") != "0.31.0":
+        errors.append("the exact vLLM version is required")
+    if config.get("modal_client_version") != "1.7.0":
+        errors.append("the exact Modal client version is required")
     if config.get("gpu") != "L4":
         errors.append("one L4 is required")
     if config.get("modal_memory_bytes") != 48 * GIB:
@@ -112,4 +116,10 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         errors.append("the aggregate L4 cap must be $0.27")
     if cost.get("maximum_aggregate_modal_usd") != 0.40:
         errors.append("the aggregate Modal cap must be $0.40")
+    if cost.get("l4_usd_per_second") != 0.000206:
+        errors.append("the verified Modal L4 rate must be $0.000206 per second")
+    if cost.get("memory_usd_per_gib_second") != 0.00000222:
+        errors.append("the verified Modal memory rate must be $0.00000222/GiB/s")
+    if cost.get("cpu_usd_per_core_second") != 0.0000131:
+        errors.append("the verified Modal CPU rate must be $0.0000131/core/s")
     return errors

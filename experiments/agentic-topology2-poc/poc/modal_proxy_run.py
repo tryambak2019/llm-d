@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -32,6 +34,14 @@ def main() -> None:
         parser.error("--lifecycle-index is required for the tier validation arm")
 
     import modal
+
+    config = json.loads(
+        (Path(__file__).parents[1] / "kv-tier-validation-config.json").read_text()
+    )
+    if args.arm == "cpu-offload-tier-validation" and (
+        importlib.metadata.version("modal") != config["modal_client_version"]
+    ):
+        raise RuntimeError("Modal client version does not match the frozen contract")
 
     workspace = modal.Workspace.from_context()
     token = workspace.proxy_tokens.create(name=f"llmd-kv-{args.arm}-disposable")

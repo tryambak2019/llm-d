@@ -122,6 +122,15 @@ def stream_completion(
                     first_token_at = time.monotonic()
                 finish_reason = choice.get("finish_reason") or finish_reason
     ended = time.monotonic()
+    if status != 200:
+        raise RuntimeError(f"unexpected completion status {status}")
+    if not completion_id or not finish_reason:
+        raise RuntimeError("streaming completion omitted identity or finish reason")
+    if not isinstance(usage, dict) or not all(
+        isinstance(usage.get(name), int)
+        for name in ("prompt_tokens", "completion_tokens", "total_tokens")
+    ):
+        raise RuntimeError("streaming completion omitted integer usage counters")
     return {
         "http_status": status,
         "completion_id": completion_id,
@@ -198,7 +207,7 @@ class Study:
                 request_id,
             )
             record["error_type"] = None
-        except (OSError, TimeoutError, json.JSONDecodeError) as error:
+        except (OSError, TimeoutError, json.JSONDecodeError, RuntimeError) as error:
             record |= {
                 "http_status": getattr(error, "code", None),
                 "completion_id": None,

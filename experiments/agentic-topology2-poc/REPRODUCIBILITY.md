@@ -135,6 +135,41 @@ cannot validate CUDA initialization, L4 memory, GPU kernels, or the pinned GPU
 image. The deterministic gates followed by a bounded L4 preflight remain the
 shortest causal path to the L4 claim.
 
+## GPU-retention preflight and RCA boundary
+
+The closure harness pins Modal Python/CLI 1.7.0 and the signed GPU OCI index
+`sha256:077ddd9f...`. Before a GPU request, `modal function info --json` must
+bind the supplied endpoint to `serve_topology1_offload_24g` and attest the L4
+and 49,152 MiB allocation. The first authenticated warm-up is the only allowed
+pre-study GPU request. Its Function-scoped log must then attest the exact image,
+model revision, vLLM 0.31.0, NVIDIA identity, 24 GiB connector configuration,
+48 GiB cgroup limit, sampler interval, and every counter consumed by the
+report. A mismatch stops the App before the 29-request workload.
+
+Each evidence directory retains:
+
+- deployment and runtime preflight JSON;
+- Modal App and Function metadata plus Function calls, stats, and provider
+  resource metrics;
+- Function-scoped streamed and tail logs with Function and container IDs;
+- redacted warm-up and all 29 request records with server-reported usage;
+- vLLM, NVIDIA, cgroup-memory, and process-tree RSS time series;
+- request-bracketed store/load/hit/allocation counter deltas;
+- a wall-clock GPU window from the allocating request through successful App
+  stop, plus GPU and memory cost estimates;
+- the lifecycle report and, after two valid runs, the aggregate report.
+
+The provider observability surfaces are deliberately diagnostic rather than a
+validity dependency because Modal documents them as best-effort and potentially
+delayed. The report's causal data comes from the pinned process's own vLLM
+metrics and cgroup files. Modal CPU charges are reconciled from the retained
+provider/billing export when available; the immediate estimate labels CPU as
+excluded rather than presenting GPU-plus-memory as exact total cost.
+The Function timeout and an independent local stop watchdog are both set to the
+600-second lifecycle ceiling. Modal documents Function timeout enforcement as
+potentially a few seconds late, so a watchdog trigger is itself a failed
+lifecycle rather than acceptable evidence at the boundary.
+
 ## Results that still require changes or additional integration
 
 | Desired claim | Missing evidence or capability | Correct change location |

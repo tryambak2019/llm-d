@@ -30,6 +30,16 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
     app_ids = [
         report["modal_app"]["app_id"] for report in reports if report.get("modal_app")
     ]
+    aggregate_gpu_seconds = sum(
+        report.get("gpu_upper_bound_seconds", 0) for report in reports
+    )
+    aggregate_gpu_cost = sum(
+        report.get("estimated_gpu_cost_usd", 0) for report in reports
+    )
+    aggregate_memory_cost = sum(
+        report.get("estimated_memory_cost_usd", 0) for report in reports
+    )
+    aggregate_non_cpu_cost = aggregate_gpu_cost + aggregate_memory_cost
     independent = len(function_ids) == len(reports) == len(set(function_ids)) and len(
         task_ids
     ) == len(reports) == len(set(task_ids))
@@ -45,6 +55,12 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
         "independent-app-lifecycles": len(app_ids) == len(reports) == len(set(app_ids)),
         "both-lifecycles-passed": len(reports) == 2
         and all(report["lifecycle_passed"] for report in reports),
+        "aggregate-gpu-seconds-cap": aggregate_gpu_seconds
+        <= config["cost"]["maximum_aggregate_gpu_seconds"],
+        "aggregate-gpu-cost-cap": aggregate_gpu_cost
+        <= config["cost"]["maximum_aggregate_gpu_usd"],
+        "aggregate-modal-non-cpu-cost-cap": aggregate_non_cpu_cost
+        <= config["cost"]["maximum_aggregate_modal_usd"],
     }
     stop_reasons = [name for name, passed in checks.items() if not passed]
     passed = not stop_reasons
@@ -59,6 +75,13 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
         "modal_function_ids": function_ids,
         "modal_task_ids": task_ids,
         "modal_app_ids": app_ids,
+        "aggregate_gpu_upper_bound_seconds": aggregate_gpu_seconds,
+        "estimated_aggregate_gpu_cost_usd": aggregate_gpu_cost,
+        "estimated_aggregate_memory_cost_usd": aggregate_memory_cost,
+        "estimated_aggregate_modal_cost_excluding_cpu_usd": aggregate_non_cpu_cost,
+        "aggregate_modal_cpu_cost_headroom_usd": (
+            config["cost"]["maximum_aggregate_modal_usd"] - aggregate_non_cpu_cost
+        ),
         "checks": checks,
         "validation_passed": passed,
         "stop_reasons": stop_reasons,
@@ -75,6 +98,7 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
             "not production sessions-per-chip sizing",
             "not p95 or p99 reliability evidence",
             "not evidence for other models, contexts, or pressure workloads",
+            "the immediate Modal estimate excludes CPU billing; provider metrics and delayed billing exports are retained for final cost reconciliation",
         ],
     }
     return report
