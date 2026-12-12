@@ -2,6 +2,55 @@
 
 Date: 2026-12-12 (America/Toronto)
 
+## Stage B update
+
+Local deterministic P0 mechanism closure now passes through five real Agent
+Substrate actors. The implementation is signed commit
+`5368213b8162598005e91701474f2e8be0ce6da4`; it has not been pushed. Agent
+Substrate remains unchanged at
+`5641b74d36bb902076da2c521f98816ee3237804`.
+
+The committed-source run `substrate-causal-1797110419321079000` passed with:
+
+- five complete typed call → validation → real actor → durable result →
+  continuation turns;
+- authoritative lifecycle and actor container-effect events;
+- no actor wake before validation and all five actors finally suspended;
+- actor 1: proxy-represented reply loss, two attempts, one operation, one
+  effect, committed result replayed;
+- actor 2: external-loop close/reopen after durable result and before
+  continuation, followed by successful recovery with no second effect;
+- actors 3–5: one attempt, one operation, and one effect each;
+- malformed, wrong-tenant, and stale-epoch controls rejected with unchanged
+  actor operation counters;
+- 4.203039 aggregate actor-worker seconds and 6.446143 seconds of lifecycle
+  overhead;
+- zero final failures or telemetry errors.
+
+The first Stage B attempt is invalid and excluded. It established that the
+Substrate proxy reports the injected post-commit disconnect as HTTP 503 rather
+than a raw socket error. The external loop now retries only gateway statuses
+502, 503, and 504 with the same causal identity. Cleanup returned all actors to
+suspended state after the invalid attempt and both passing runs.
+
+Stage B confidence is **9/10** for local deterministic P0 mechanism closure.
+The remaining point is withheld because the inference producer is scripted and
+the restart matrix covers one external-loop boundary, not all actor and
+orchestrator races.
+
+Primary new files:
+
+```text
+experiments/agentic-topology2-poc/poc/substrate_causal_gate.py
+experiments/agentic-topology2-poc/scripts/run-substrate-causal.sh
+experiments/agentic-topology2-poc/RUN-RESULTS-20261212.md
+```
+
+The next local milestone is a native structured llm-d response driving this
+same already-proven protocol. It must not replace the structured response with
+free-form JSON parsing. Complete crash/race injection and session-directed KV
+control remain separate later gates.
+
 ## Executive state
 
 The missing deterministic causal edge is implemented and passing in the
@@ -381,13 +430,14 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
   python3 -m poc.causal_gate --output-dir artifacts/causal-gate-resume
 ```
 
-Expected terminal state before any new work:
+Expected terminal state before the next local milestone:
 
 ```text
 branch: poc/llm-d-agentic-topology2
-HEAD: signed handoff commit descended from 7460a8f9899c804101e525579aa37117fcd54b69
+HEAD: contains signed Stage B implementation commit 5368213b8162598005e91701474f2e8be0ce6da4
 worktree: clean
-remote divergence: local branch matches origin/poc/llm-d-agentic-topology2
-tests: 53 passed
-causal gate: passed, 5 sessions, no failures
+remote divergence: inspect locally; Stage B changes were not pushed
+tests: 55 passed
+local causal gate: passed, 5 sessions, no failures
+real Substrate causal gate: passed, 5 actors, no failures
 ```

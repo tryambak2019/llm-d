@@ -9,6 +9,7 @@ The deterministic causal result is based on these repository revisions:
 | llm-d | local `origin/main` | `7921182b690e0fa97d79b14ebed1233118a9f5e0` |
 | Agent Substrate | local `main` and `origin/main` | `5641b74d36bb902076da2c521f98816ee3237804` |
 | llm-d experiment branch before this change | `poc/llm-d-agentic-topology2` | `28d878bb05ccf93cf98fc47ee9aedcdf7e8e84a5` |
+| real-Substrate causal implementation | `poc/llm-d-agentic-topology2` | `5368213b8162598005e91701474f2e8be0ce6da4` |
 
 These are locally resolved Git references. Reproduction should record fresh
 remote references if the named branches advance.
@@ -23,6 +24,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
 
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
   python3 -m poc.causal_gate --output-dir artifacts/causal-gate
+
+ATE_CLI=/path/to/kubectl-ate \
+  TOPOLOGY2_RESULTS_DIR="$PWD/artifacts/substrate-causal-reproduction" \
+  scripts/run-substrate-causal.sh
 ```
 
 The tests use temporary SQLite databases and localhost HTTP ports. The causal
@@ -42,6 +47,12 @@ The committed evidence is intentionally small enough to review. UUIDs and wall
 times vary between runs; status, assertion fields, history roles, operation
 counts, values, and versions are deterministic.
 
+The real-Substrate gate requires the existing local kind context, atespace,
+five `topology2-agent-*` actors, and `kubectl-ate`. It does not deploy or replace
+actors. The runner uses existing actor proxies, records baseline counters,
+performs the causal turns, and synchronously suspends every actor during normal
+completion and best-effort failure cleanup.
+
 ## What works without changes to either main branch
 
 The existing llm-d completion route supports external inference and the prior
@@ -49,7 +60,9 @@ live evidence uses it with a pinned Qwen3-1.7B runtime. The existing Agent
 Substrate APIs support creating, addressing, suspending, resuming, and deleting
 session actors with durable actor storage. The prior live experiment combines
 those unchanged capabilities in an external loop and demonstrates selective
-actor wake-up.
+actor wake-up. The committed-source Stage B result additionally demonstrates
+that typed deterministic inference can cause the real actor wake/effect/result
+path and continuation without changing Agent Substrate.
 
 Neither repository main branch supplies the model-to-tool orchestration loop.
 The external harness owns session history, the inference connection, the
@@ -68,6 +81,9 @@ The causal gate adds only harness behavior:
   idempotency identity;
 - migration of legacy five-field idempotency keys to the epoch-aware format;
 - deterministic negative and lost-reply cases with machine-readable evidence.
+- a durable external-loop turn journal and restart from the
+  post-result/pre-continuation boundary;
+- authoritative real-actor lifecycle and container-effect reconciliation.
 
 The scripted producer is deliberately labelled as non-LLM evidence. It proves
 the orchestration and durability invariant while removing model variability.
@@ -77,8 +93,9 @@ the orchestration and durability invariant while removing model variability.
 | Desired claim | Missing evidence or capability | Correct change location |
 | --- | --- | --- |
 | A live model tool call causes the actor effect | The deployed `/v1/completions` path returns text; the experiment has not established a native, typed tool-call response on that pinned runtime | inference adapter or supported llm-d/vLLM tool-calling configuration, then a live gate |
-| A real suspended actor performs the causally selected call | The causal gate uses local actors; the existing Substrate gate scripts calls independently of model output | harness integration that feeds the typed causal call through the existing Substrate mapping |
-| Multi-turn crash recovery is safe | The result is durable, but recovery of an external-loop crash between commit and continuation is not exercised | external-loop turn journal and restart test |
+| A real suspended actor performs the causally selected call | Closed for deterministic typed inference at `5368213b`; five actors passed with authoritative lifecycle evidence | no Agent Substrate component change required |
+| Recovery after result commit and before continuation | Closed for the injected external-loop restart boundary; the durable result continued without another actor effect | additional boundary injections remain reliability hardening |
+| Complete crash/race safety | Only one external-loop crash boundary is exercised; actor crash, reordered lifecycle actions, concurrent same-session recovery, and partial deletion remain untested | harness fault matrix before broader reliability claims |
 | Mapping ownership is production-authenticated | Tenant identity is asserted by the harness and checked by the actor, not derived from a production identity plane | deployment authentication and authorization design |
 | KV placement follows session lifecycle | Existing KV offload is content-addressed and automatic, not session-directed | llm-d/vLLM routing and connector capability, with a separate bounded contract |
 | Production reliability and capacity | Five deterministic sessions and the bounded Modal studies are not p95/p99 or fleet evidence | admission-controlled load study across independent lifecycles and failures |

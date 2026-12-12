@@ -87,6 +87,25 @@ import an immutable image digest and start Modal.
 
 ## Run the real Substrate gate
 
+The causal Substrate gate uses deterministic typed inference to drive the same
+model-tool-model turn through five existing real actors. It injects one lost
+reply and one external-loop restart after the durable result but before
+continuation:
+
+```bash
+export ATE_CLI=/path/to/kubectl-ate
+scripts/run-substrate-causal.sh
+```
+
+Each actor must begin suspended, wake only after its tool call validates,
+commit one effect, suspend before continuation, and finish suspended. The gate
+captures application events, actor container effect events, authoritative
+Substrate lifecycle logs, durable turn/history state, operation-count deltas,
+and negative controls. It uses no LLM or GPU.
+
+The original paired lifecycle comparison remains available for the selective
+wake versus always-on worker-time comparison:
+
 Resolve the completed GitHub actor build without waiting in a terminal:
 
 ```bash
