@@ -29,13 +29,27 @@ def retention_prompt(tokens: int, session_count: int, index: int) -> str:
 
 class KvRetentionStudy:
     def __init__(
-        self, output_dir: Path, config: dict[str, Any], session_count: int
+        self,
+        output_dir: Path,
+        config: dict[str, Any],
+        session_count: int,
+        replay_order: list[int] | None = None,
+        lifecycle_index: int | None = None,
     ) -> None:
-        if session_count not in config["session_count_points"]:
-            raise ValueError(f"session count must be one of {POINTS}")
+        allowed_counts = config.get(
+            "session_count_points", [config.get("session_count")]
+        )
+        if session_count not in allowed_counts:
+            raise ValueError(f"session count must be one of {allowed_counts or POINTS}")
         self.output_dir = output_dir
         self.config = config
         self.session_count = session_count
+        self.replay_order = replay_order or list(range(1, session_count + 1))
+        if sorted(self.replay_order) != list(range(1, session_count + 1)):
+            raise ValueError(
+                "replay order must contain every seeded session exactly once"
+            )
+        self.lifecycle_index = lifecycle_index
         self.endpoint = os.environ["TOPOLOGY2_INFERENCE_URL"]
         self.headers = {
             "Modal-Key": os.environ["MODAL_KEY"],
@@ -96,7 +110,11 @@ class KvRetentionStudy:
         return record
 
     def wave(
-        self, phase: str, prompts: list[tuple[str, str]], concurrency: int
+        self,
+        phase: str,
+        prompts: list[tuple[str, str]],
+        concurrency: int,
+        max_tokens: int = 1,
     ) -> list[dict[str, Any]]:
         records = []
         for start in range(0, len(prompts), concurrency):
@@ -104,7 +122,7 @@ class KvRetentionStudy:
             with ThreadPoolExecutor(max_workers=concurrency) as executor:
                 records.extend(
                     executor.map(
-                        lambda item: self.request(phase, item[1], 1, item[0]),
+                        lambda item: self.request(phase, item[1], max_tokens, item[0]),
                         selected,
                     )
                 )
@@ -117,11 +135,11 @@ class KvRetentionStudy:
         maximum = target * (1 + tolerance)
         observed = [row["usage"]["prompt_tokens"] for row in rows]
         if not all(minimum <= tokens <= maximum for tokens in observed):
-            raise RuntimeError(
-                f"{phase} prompt tokens outside 8K contract: {observed}"
-            )
+            raise RuntimeError(f"{phase} prompt tokens outside 8K contract: {observed}")
 
     def run(self) -> dict[str, Any]:
+        time.sleep(self.config["settle_seconds"])
+        baseline_epoch = time.time()
         prompts = [
             retention_prompt(
                 self.config["session_context_tokens"], self.session_count, index
@@ -135,6 +153,7 @@ class KvRetentionStudy:
                 for index, prompt in enumerate(prompts, 1)
             ],
             self.config["seed_concurrency"],
+            self.config["seed_output_tokens"],
         )
         self.assert_prompt_target(seeds, "seed")
         pressure = self.wave(
@@ -150,6 +169,7 @@ class KvRetentionStudy:
                 for index in range(1, self.config["pressure_requests"] + 1)
             ],
             self.config["pressure_concurrency"],
+            self.config.get("pressure_output_tokens", 1),
         )
         self.assert_prompt_target(pressure, "pressure")
         time.sleep(self.config["settle_seconds"])
@@ -163,10 +183,13 @@ class KvRetentionStudy:
             self.config["control_output_tokens"],
             f"unseeded-control-{self.session_count}",
         )
+        self.assert_prompt_target([control], "negative control")
         time.sleep(self.config["settle_seconds"])
+        pre_replay_epoch = time.time()
 
         replays = []
-        for index, prompt in enumerate(prompts, 1):
+        for index in self.replay_order:
+            prompt = prompts[index - 1]
             replays.append(
                 self.request(
                     "replay",
@@ -176,12 +199,17 @@ class KvRetentionStudy:
                 )
             )
             time.sleep(self.config["settle_seconds"])
+        self.assert_prompt_target(replays, "replay")
 
         evidence = {
             "schema_version": 1,
             "model": self.config["model"],
             "gpu": self.config["gpu"],
             "session_count": self.session_count,
+            "lifecycle_index": self.lifecycle_index,
+            "replay_order": self.replay_order,
+            "baseline_epoch": baseline_epoch,
+            "pre_replay_epoch": pre_replay_epoch,
             "completed_at": datetime.now(UTC).isoformat(),
             "elapsed_seconds": round(time.monotonic() - self.started, 6),
             "seed_requests": len(seeds),

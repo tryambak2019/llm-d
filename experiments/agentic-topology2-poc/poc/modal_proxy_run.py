@@ -17,15 +17,19 @@ def main() -> None:
             "cpu-offload-prefetch",
             "cpu-offload-screening",
             "cpu-offload-retention",
+            "cpu-offload-tier-validation",
         ],
         required=True,
     )
     parser.add_argument("--session-count", type=int)
+    parser.add_argument("--lifecycle-index", type=int, choices=(1, 2))
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     if args.arm == "cpu-offload-retention" and args.session_count is None:
         parser.error("--session-count is required for the retention arm")
+    if args.arm == "cpu-offload-tier-validation" and args.lifecycle_index is None:
+        parser.error("--lifecycle-index is required for the tier validation arm")
 
     import modal
 
@@ -46,6 +50,8 @@ def main() -> None:
             command.append("run-kv-screening")
         elif args.arm == "cpu-offload-retention":
             command.extend(["run-kv-retention-point", str(args.session_count)])
+        elif args.arm == "cpu-offload-tier-validation":
+            command.extend(["run-kv-tier-validation", str(args.lifecycle_index)])
         else:
             command.extend(["run-kv-offload-arm", args.arm])
         subprocess.run(

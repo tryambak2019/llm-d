@@ -62,6 +62,8 @@ MODEL_DIR = MODEL_MOUNT / "qwen3-1.7b"
 RESULTS_MOUNT = Path("/results")
 CONFIG_ROOT = Path("/opt/llmd-topology1")
 KV_OFFLOAD_BYTES = 20 * 1024**3
+KV_TIER_VALIDATION_OFFLOAD_BYTES = 24 * 1024**3
+MODAL_MEMORY_MIB = 48 * 1024
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
 if "@sha256:" not in REGISTRY_IMAGE:
@@ -214,6 +216,7 @@ _PROMETHEUS_FAMILIES = (
     "vllm:kv_offload_load_bytes_total",
     "vllm:kv_offload_load_time_total",
     "vllm:kv_offload_store_bytes_total",
+    "vllm:kv_offload_store_time_total",
     "vllm:num_preemptions_total",
     "vllm:num_requests_running",
     "vllm:num_requests_swapped",
@@ -282,6 +285,59 @@ def _gpu_sample() -> dict[str, float]:
     return {name: float(value) for name, value in zip(names, values)}
 
 
+def _cgroup_identity() -> str:
+    return Path("/proc/self/cgroup").read_text(encoding="utf-8").strip()
+
+
+def _process_tree_rss_bytes(root_pid: int) -> tuple[int, int]:
+    parents: dict[int, int] = {}
+    rss_pages: dict[int, int] = {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            pid = int(entry.name)
+            stat = (entry / "stat").read_text(encoding="utf-8")
+            fields = stat[stat.rfind(")") + 2 :].split()
+            parents[pid] = int(fields[1])
+            rss_pages[pid] = int(
+                (entry / "statm").read_text(encoding="utf-8").split()[1]
+            )
+        except (FileNotFoundError, IndexError, OSError, ValueError):
+            continue
+    descendants = {root_pid}
+    changed = True
+    while changed:
+        changed = False
+        for pid, parent in parents.items():
+            if parent in descendants and pid not in descendants:
+                descendants.add(pid)
+                changed = True
+    page_size = os.sysconf("SC_PAGE_SIZE")
+    return sum(rss_pages.get(pid, 0) * page_size for pid in descendants), len(
+        descendants
+    )
+
+
+def _memory_sample() -> dict[str, float]:
+    cgroup = Path("/sys/fs/cgroup")
+    memory_max = (cgroup / "memory.max").read_text(encoding="utf-8").strip()
+    if memory_max == "max":
+        raise ValueError("memory.max is unbounded")
+    process_tree_rss, process_count = _process_tree_rss_bytes(os.getpid())
+    return {
+        "cgroup_memory_current_bytes": float(
+            (cgroup / "memory.current").read_text(encoding="utf-8").strip()
+        ),
+        "cgroup_memory_max_bytes": float(memory_max),
+        "cgroup_memory_peak_bytes": float(
+            (cgroup / "memory.peak").read_text(encoding="utf-8").strip()
+        ),
+        "process_tree_rss_bytes": float(process_tree_rss),
+        "process_tree_process_count": float(process_count),
+    }
+
+
 class _MetricsSampler:
     def __init__(self, interval_seconds: float = 1.0) -> None:
         self.interval_seconds = interval_seconds
@@ -311,6 +367,11 @@ class _MetricsSampler:
             except (OSError, subprocess.SubprocessError, ValueError) as error:
                 gpu = {}
                 errors.append(f"gpu:{type(error).__name__}")
+            try:
+                memory = _memory_sample()
+            except (OSError, RuntimeError, ValueError) as error:
+                memory = {}
+                errors.append(f"memory:{type(error).__name__}")
             print(
                 json.dumps(
                     {
@@ -320,6 +381,7 @@ class _MetricsSampler:
                         "monotonic_ns": time.monotonic_ns(),
                         "vllm": vllm,
                         "gpu": gpu,
+                        "memory": memory,
                         "errors": errors,
                     },
                     sort_keys=True,
@@ -546,6 +608,10 @@ def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
                 "scaledown_window_seconds": LIVE_CONFIG["scaledown_window_seconds"],
                 "kv_mode": mode,
                 "kv_offload_bytes": kv_offload_bytes,
+                "modal_memory_bytes": MODAL_MEMORY_MIB * 1024**2,
+                "process_pid": os.getpid(),
+                "process_started_monotonic_ns": time.monotonic_ns(),
+                "cgroup_identity": _cgroup_identity(),
                 "live_config": LIVE_CONFIG,
                 "run_dir": str(run_dir),
             },
@@ -558,7 +624,7 @@ def _serve_topology1_endpoint(kv_offload_bytes: int) -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=49152,
+    memory=MODAL_MEMORY_MIB,
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -583,7 +649,7 @@ def serve_topology1() -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=49152,
+    memory=MODAL_MEMORY_MIB,
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -601,6 +667,29 @@ def serve_topology1() -> None:
 def serve_topology1_offload() -> None:
     """Expose the same route with a bounded native CPU KV tier."""
     _serve_topology1_endpoint(KV_OFFLOAD_BYTES)
+
+
+@app.function(
+    image=runtime_image,
+    gpu=LIVE_CONFIG["gpu"],
+    memory=MODAL_MEMORY_MIB,
+    volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
+    timeout=LIVE_CONFIG["function_timeout_seconds"],
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    max_containers=LIVE_CONFIG["max_containers"],
+    min_containers=LIVE_CONFIG["min_containers"],
+    buffer_containers=LIVE_CONFIG["buffer_containers"],
+    scaledown_window=LIVE_CONFIG["scaledown_window_seconds"],
+)
+@modal.concurrent(max_inputs=32)
+@modal.web_server(
+    8081,
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    requires_proxy_auth=LIVE_CONFIG["proxy_auth_required"],
+)
+def serve_topology1_offload_24g() -> None:
+    """Expose the bounded route with a 24 GiB native CPU KV tier."""
+    _serve_topology1_endpoint(KV_TIER_VALIDATION_OFFLOAD_BYTES)
 
 
 @app.function(

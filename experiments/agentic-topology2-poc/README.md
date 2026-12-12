@@ -332,3 +332,51 @@ predeclared confirmation run.
 - Correlation identifiers are not credentials.
 - The external runtime serializes stateful tool calls within one session.
 - A live Modal run requires a separate explicit decision after local evidence.
+
+## Four-session 24 GiB tier validation
+
+`kv-tier-validation-config.json` defines a separate validation contract for a
+24 GiB CPU KV tier. It does not change the completed 20 GiB retention sweep or
+the meaning of its artifacts. Each lifecycle seeds four approximately 8K
+prefixes, applies twenty unique approximately 8K pressure requests at
+concurrency two, issues one unique negative control, and replays all four
+prefixes serially. Lifecycle one uses replay order `1, 2, 3, 4`; lifecycle two
+uses `4, 3, 2, 1`.
+
+Every lifecycle must reconcile 29 successful requests and use the pinned
+Qwen3-1.7B revision, immutable runtime image, one L4, exactly 24 GiB of CPU KV,
+and exactly 48 GiB of Modal memory. The report derives cacheable blocks from
+each request's server-reported prompt-token count. It requires exact
+pre-replay store-byte conservation, exact per-replay external-hit and load-byte
+deltas, connector store/load timing, an unseeded control miss, zero allocation
+failures, error-free bracketed telemetry with no gap above 2.5 seconds, and
+four complete replays. Cgroup `memory.peak` must not exceed 44 GiB. Sampled
+process-tree RSS is diagnostic; cgroup `memory.peak` is authoritative.
+
+The Modal deployment exposes `serve_topology1_offload_24g`. Deploy a fresh app
+lifecycle before each run, then use the disposable-token wrapper:
+
+```bash
+PYTHONPATH=. uvx --from modal python -m poc.modal_proxy_run \
+  --arm cpu-offload-tier-validation \
+  --lifecycle-index 1 \
+  --endpoint '<24 GiB offload endpoint>/v1/completions' \
+  --output-dir artifacts/modal-kv-tier-validation-1-<run-id>
+```
+
+Run lifecycle index two only after redeploying the stopped app. An invalid
+lifecycle is not replaced automatically. Every attempt counts against the
+1,200 aggregate GPU-second, $0.27 aggregate L4, and $0.40 aggregate Modal
+ceilings. Combine two valid lifecycle reports with:
+
+```bash
+PYTHONPATH=. python3 -m poc.kv_tier_validation_aggregate \
+  --output artifacts/modal-kv-tier-validation-aggregate-<run-id>.json \
+  artifacts/modal-kv-tier-validation-1-<run-id> \
+  artifacts/modal-kv-tier-validation-2-<run-id>
+```
+
+A two-lifecycle pass supports only the bounded claim that the 24 GiB CPU KV
+tier restored all four seeded prefixes at replay time under this exact pinned
+configuration and fixed pressure workload. It is not production sizing or an
+SLO sample.

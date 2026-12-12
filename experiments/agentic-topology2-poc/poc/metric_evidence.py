@@ -1,4 +1,4 @@
-"""Extract redacted vLLM and GPU samples from timestamped Modal logs."""
+"""Extract redacted vLLM, GPU, and memory samples from Modal logs."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 
-def load_metric_samples(log_path: Path) -> list[dict[str, Any]]:
-    samples = []
+def load_json_events(log_path: Path) -> list[dict[str, Any]]:
+    records = []
     for line in log_path.read_text(encoding="utf-8", errors="replace").splitlines():
         marker = line.find("{")
         if marker < 0:
@@ -19,9 +19,23 @@ def load_metric_samples(log_path: Path) -> list[dict[str, Any]]:
             record = json.loads(line[marker:])
         except json.JSONDecodeError:
             continue
-        if record.get("event") == "topology2_metric_sample":
-            samples.append(record)
-    return samples
+        prefix = line[:marker].split()
+        record["modal_function_id"] = next(
+            (field for field in prefix if field.startswith("fu-")), None
+        )
+        record["modal_task_id"] = next(
+            (field for field in prefix if field.startswith("ta-")), None
+        )
+        records.append(record)
+    return records
+
+
+def load_metric_samples(log_path: Path) -> list[dict[str, Any]]:
+    return [
+        record
+        for record in load_json_events(log_path)
+        if record.get("event") == "topology2_metric_sample"
+    ]
 
 
 def numeric_summary(values: list[float]) -> dict[str, float] | None:
@@ -40,6 +54,9 @@ def summarize(samples: list[dict[str, Any]]) -> dict[str, Any]:
     )
     vllm_names = sorted(
         {name for sample in samples for name in (sample.get("vllm") or {})}
+    )
+    memory_names = sorted(
+        {name for sample in samples for name in (sample.get("memory") or {})}
     )
     return {
         "schema_version": 1,
@@ -65,6 +82,30 @@ def summarize(samples: list[dict[str, Any]]) -> dict[str, Any]:
             )
             for name in vllm_names
         },
+        "memory": {
+            name: numeric_summary(
+                [
+                    float(sample["memory"][name])
+                    for sample in samples
+                    if name in (sample.get("memory") or {})
+                ]
+            )
+            for name in memory_names
+        },
+        "modal_function_ids": sorted(
+            {
+                sample["modal_function_id"]
+                for sample in samples
+                if sample.get("modal_function_id")
+            }
+        ),
+        "modal_task_ids": sorted(
+            {
+                sample["modal_task_id"]
+                for sample in samples
+                if sample.get("modal_task_id")
+            }
+        ),
         "credentials_recorded": False,
         "response_text_recorded": False,
     }
@@ -77,9 +118,11 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
     output_dir.mkdir(parents=True, exist_ok=True)
     vllm_path = output_dir / "vllm-timeseries.jsonl"
     gpu_path = output_dir / "gpu-timeseries.jsonl"
+    memory_path = output_dir / "memory-timeseries.jsonl"
     with (
         vllm_path.open("w", encoding="utf-8") as vllm_output,
         gpu_path.open("w", encoding="utf-8") as gpu_output,
+        memory_path.open("w", encoding="utf-8") as memory_output,
     ):
         for sample in samples:
             common = {
@@ -87,6 +130,8 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
                 "wall_time": sample["wall_time"],
                 "monotonic_ns": sample["monotonic_ns"],
                 "errors": sample.get("errors") or [],
+                "modal_function_id": sample.get("modal_function_id"),
+                "modal_task_id": sample.get("modal_task_id"),
             }
             vllm_output.write(
                 json.dumps(
@@ -100,7 +145,19 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
                 )
                 + "\n"
             )
+            memory_output.write(
+                json.dumps(
+                    common | {"metrics": sample.get("memory") or {}}, sort_keys=True
+                )
+                + "\n"
+            )
     evidence = summarize(samples)
+    ready_events = [
+        event
+        for event in load_json_events(log_path)
+        if event.get("event") == "topology1_endpoint_ready"
+    ]
+    evidence["endpoint_ready_events"] = ready_events
     (output_dir / "metric-summary.json").write_text(
         json.dumps(evidence, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
