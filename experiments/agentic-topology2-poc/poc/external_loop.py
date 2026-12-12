@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from .events import emit
-from .httpjson import request_json
+from .httpjson import HTTPStatusError, request_json
 from .protocol import (
     TOOL_RESULT_PREFIX,
     InferenceResponse,
@@ -32,7 +32,12 @@ class StaleMapping(RuntimeError):
     pass
 
 
+class InjectedExternalLoopCrash(RuntimeError):
+    """Deterministic interruption after a durable tool result."""
+
+
 InferenceFunction = Callable[[str, str, str, str], str | InferenceResponse]
+AfterToolResult = Callable[[str, str, str, str, dict[str, Any]], None]
 
 
 def deterministic_inference(
@@ -94,6 +99,23 @@ class ExternalLoop:
                     turn_id TEXT NOT NULL,
                     role TEXT NOT NULL,
                     content TEXT NOT NULL
+                )
+                """
+            )
+            self._connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS turns (
+                    tenant_id TEXT NOT NULL,
+                    agent_session_id TEXT NOT NULL,
+                    turn_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    prompt TEXT NOT NULL,
+                    first_request_id TEXT NOT NULL,
+                    tool_call_json TEXT,
+                    tool_result_json TEXT,
+                    continuation_request_id TEXT,
+                    final_text TEXT,
+                    PRIMARY KEY(tenant_id, agent_session_id, turn_id)
                 )
                 """
             )
@@ -237,6 +259,8 @@ class ExternalLoop:
         *,
         fault: str = "",
         retry_connection_loss: bool = False,
+        after_tool_result: AfterToolResult | None = None,
+        interrupt_after_tool_result: bool = False,
     ) -> dict[str, Any]:
         """Run inference -> validated tool -> continuation as one causal turn."""
         with self._session_lock(tenant_id, session_id):
@@ -247,6 +271,8 @@ class ExternalLoop:
                 turn_id,
                 fault=fault,
                 retry_connection_loss=retry_connection_loss,
+                after_tool_result=after_tool_result,
+                interrupt_after_tool_result=interrupt_after_tool_result,
             )
 
     def _run_tool_turn(
@@ -258,10 +284,15 @@ class ExternalLoop:
         *,
         fault: str,
         retry_connection_loss: bool,
+        after_tool_result: AfterToolResult | None,
+        interrupt_after_tool_result: bool,
     ) -> dict[str, Any]:
         mapping = self._resolve(tenant_id, session_id)
         turn_id = turn_id or str(uuid.uuid4())
         first_request_id = str(uuid.uuid4())
+        self._start_turn_record(
+            tenant_id, session_id, turn_id, prompt, first_request_id
+        )
         emit(
             "turn_started",
             "external-loop",
@@ -280,9 +311,19 @@ class ExternalLoop:
             inference_request_id=first_request_id,
             inference_phase="tool-selection",
         )
-        call = require_single_tool_call(
-            self._inference(tenant_id, session_id, first_request_id, prompt)
+        inference_response = self._inference(
+            tenant_id, session_id, first_request_id, prompt
         )
+        emit(
+            "inference_completed",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            turn_id=turn_id,
+            inference_request_id=first_request_id,
+            inference_phase="tool-selection",
+        )
+        call = require_single_tool_call(inference_response)
         call_json = json.dumps(
             {
                 "tool_call_id": call.tool_call_id,
@@ -295,8 +336,26 @@ class ExternalLoop:
         self._append_history(
             tenant_id, session_id, turn_id, "assistant_tool_call", call_json
         )
+        self._update_turn_record(
+            tenant_id,
+            session_id,
+            turn_id,
+            status="tool_selected",
+            tool_call_json=call_json,
+        )
         emit(
-            "model_tool_call_validated",
+            "model_tool_call_completed",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            session_epoch=mapping["session_epoch"],
+            turn_id=turn_id,
+            tool_call_id=call.tool_call_id,
+            inference_request_id=first_request_id,
+            tool_name=call.name,
+        )
+        emit(
+            "tool_call_validated",
             "external-loop",
             tenant_id=tenant_id,
             agent_session_id=session_id,
@@ -320,16 +379,107 @@ class ExternalLoop:
         )
         tool_json = json.dumps(tool_result, sort_keys=True, separators=(",", ":"))
         self._append_history(tenant_id, session_id, turn_id, "tool", tool_json)
+        self._update_turn_record(
+            tenant_id,
+            session_id,
+            turn_id,
+            status="tool_result_committed",
+            tool_result_json=tool_json,
+        )
+        if after_tool_result is not None:
+            after_tool_result(
+                tenant_id, session_id, turn_id, call.tool_call_id, tool_result
+            )
+        if interrupt_after_tool_result:
+            emit(
+                "external_loop_crash_injected",
+                "external-loop",
+                tenant_id=tenant_id,
+                agent_session_id=session_id,
+                session_epoch=mapping["session_epoch"],
+                turn_id=turn_id,
+                tool_call_id=call.tool_call_id,
+            )
+            raise InjectedExternalLoopCrash(
+                "injected interruption after durable tool result"
+            )
+        return self._continue_tool_turn(
+            mapping,
+            tenant_id,
+            session_id,
+            turn_id,
+            call.tool_call_id,
+            tool_result,
+            first_request_id,
+        )
+
+    def resume_tool_turn(
+        self, tenant_id: str, session_id: str, turn_id: str
+    ) -> dict[str, Any]:
+        """Continue a turn whose tool result survived an external-loop restart."""
+        with self._session_lock(tenant_id, session_id):
+            mapping = self._resolve(tenant_id, session_id)
+            with self._database_lock:
+                row = self._connection.execute(
+                    """
+                    SELECT * FROM turns
+                    WHERE tenant_id=? AND agent_session_id=? AND turn_id=?
+                    """,
+                    (tenant_id, session_id, turn_id),
+                ).fetchone()
+            if row is None:
+                raise LookupError(f"unknown turn: {tenant_id}/{session_id}/{turn_id}")
+            if row["status"] != "tool_result_committed":
+                raise RuntimeError(f"turn cannot resume from status {row['status']!r}")
+            call = json.loads(row["tool_call_json"])
+            tool_result = json.loads(row["tool_result_json"])
+            emit(
+                "turn_recovered",
+                "external-loop",
+                tenant_id=tenant_id,
+                agent_session_id=session_id,
+                session_epoch=mapping["session_epoch"],
+                turn_id=turn_id,
+                tool_call_id=call["tool_call_id"],
+            )
+            return self._continue_tool_turn(
+                mapping,
+                tenant_id,
+                session_id,
+                turn_id,
+                call["tool_call_id"],
+                tool_result,
+                row["first_request_id"],
+            )
+
+    def _continue_tool_turn(
+        self,
+        mapping: sqlite3.Row,
+        tenant_id: str,
+        session_id: str,
+        turn_id: str,
+        tool_call_id: str,
+        tool_result: dict[str, Any],
+        first_request_id: str,
+    ) -> dict[str, Any]:
+        tool_json = json.dumps(tool_result, sort_keys=True, separators=(",", ":"))
         continuation_request_id = str(uuid.uuid4())
+        self._update_turn_record(
+            tenant_id,
+            session_id,
+            turn_id,
+            status="continuation_submitted",
+            continuation_request_id=continuation_request_id,
+        )
         emit(
-            "inference_submitted",
+            "continuation_inference_submitted",
             "external-loop",
             tenant_id=tenant_id,
             agent_session_id=session_id,
             turn_id=turn_id,
             inference_request_id=continuation_request_id,
             inference_phase="continuation",
-            tool_call_id=call.tool_call_id,
+            tool_call_id=tool_call_id,
         )
         output = require_final_text(
             self._inference(
@@ -340,6 +490,23 @@ class ExternalLoop:
             )
         )
         self._append_history(tenant_id, session_id, turn_id, "assistant", output)
+        self._update_turn_record(
+            tenant_id,
+            session_id,
+            turn_id,
+            status="completed",
+            final_text=output,
+        )
+        emit(
+            "inference_completed",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            turn_id=turn_id,
+            inference_request_id=continuation_request_id,
+            inference_phase="continuation",
+            tool_call_id=tool_call_id,
+        )
         emit(
             "turn_completed",
             "external-loop",
@@ -347,17 +514,32 @@ class ExternalLoop:
             agent_session_id=session_id,
             session_epoch=mapping["session_epoch"],
             turn_id=turn_id,
-            tool_call_id=call.tool_call_id,
+            tool_call_id=tool_call_id,
             continuation_request_id=continuation_request_id,
         )
         return {
             "turn_id": turn_id,
-            "tool_call_id": call.tool_call_id,
+            "tool_call_id": tool_call_id,
             "first_request_id": first_request_id,
             "continuation_request_id": continuation_request_id,
             "tool_result": tool_result,
             "output": output,
         }
+
+    def read_turn(
+        self, tenant_id: str, session_id: str, turn_id: str
+    ) -> dict[str, Any]:
+        with self._database_lock:
+            row = self._connection.execute(
+                """
+                SELECT * FROM turns
+                WHERE tenant_id=? AND agent_session_id=? AND turn_id=?
+                """,
+                (tenant_id, session_id, turn_id),
+            ).fetchone()
+        if row is None:
+            raise LookupError(f"unknown turn: {tenant_id}/{session_id}/{turn_id}")
+        return dict(row)
 
     def read_history(self, tenant_id: str, session_id: str) -> list[dict[str, str]]:
         self._resolve(tenant_id, session_id)
@@ -435,11 +617,31 @@ class ExternalLoop:
                     payload,
                     timeout=30,
                 )
-            except OSError:
-                if not retry_connection_loss:
+            except (OSError, HTTPStatusError) as error:
+                retryable_status = isinstance(
+                    error, HTTPStatusError
+                ) and error.status in {
+                    502,
+                    503,
+                    504,
+                }
+                if not retry_connection_loss or (
+                    isinstance(error, HTTPStatusError) and not retryable_status
+                ):
                     raise
                 payload["attempt"] = 2
                 payload.pop("fault", None)
+                emit(
+                    "tool_dispatch_requested",
+                    "external-loop",
+                    **self._event_identity(payload),
+                    tool_name=tool_name,
+                    retry_reason=(
+                        f"http_{error.status}"
+                        if isinstance(error, HTTPStatusError)
+                        else type(error).__name__
+                    ),
+                )
                 _, result = request_json(
                     "POST",
                     f"{mapping['actor_url']}/v1/tools/execute",
@@ -485,6 +687,55 @@ class ExternalLoop:
                 """,
                 (tenant_id, session_id, turn_id, role, content),
             )
+
+    def _start_turn_record(
+        self,
+        tenant_id: str,
+        session_id: str,
+        turn_id: str,
+        prompt: str,
+        first_request_id: str,
+    ) -> None:
+        with self._database_lock, self._connection:
+            self._connection.execute(
+                """
+                INSERT INTO turns(
+                    tenant_id, agent_session_id, turn_id, status,
+                    prompt, first_request_id
+                ) VALUES (?, ?, ?, 'started', ?, ?)
+                """,
+                (tenant_id, session_id, turn_id, prompt, first_request_id),
+            )
+
+    def _update_turn_record(
+        self,
+        tenant_id: str,
+        session_id: str,
+        turn_id: str,
+        *,
+        status: str,
+        **fields: str,
+    ) -> None:
+        allowed = {
+            "tool_call_json",
+            "tool_result_json",
+            "continuation_request_id",
+            "final_text",
+        }
+        if not set(fields) <= allowed:
+            raise ValueError("unsupported turn record field")
+        assignments = ["status=?", *(f"{name}=?" for name in fields)]
+        values = [status, *fields.values(), tenant_id, session_id, turn_id]
+        with self._database_lock, self._connection:
+            updated = self._connection.execute(
+                f"""
+                UPDATE turns SET {", ".join(assignments)}
+                WHERE tenant_id=? AND agent_session_id=? AND turn_id=?
+                """,
+                values,
+            )
+        if updated.rowcount != 1:
+            raise LookupError(f"unknown turn: {tenant_id}/{session_id}/{turn_id}")
 
     def _session_lock(self, tenant_id: str, session_id: str) -> threading.RLock:
         key = (tenant_id, session_id)

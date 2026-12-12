@@ -6,8 +6,15 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
-from poc.external_loop import ExternalLoop, SessionClosed, StaleMapping, UnknownSession
+from poc.external_loop import (
+    ExternalLoop,
+    InjectedExternalLoopCrash,
+    SessionClosed,
+    StaleMapping,
+    UnknownSession,
+)
 from poc.httpjson import HTTPStatusError, request_json
 from poc.protocol import InferenceResponse, ScriptedToolInference, ToolCall
 from poc.tool_actor import ToolActorService, make_server
@@ -150,6 +157,40 @@ class Topology2ProtocolTest(unittest.TestCase):
             self.tool("put-epoch", expected_session_epoch=0)
         self.assertEqual(self.actor.operation_counts()["attempts"], 0)
 
+    def test_tool_result_survives_external_loop_restart_before_continuation(self):
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, ScriptedToolInference())
+        self.loop.register_session(
+            "tenant-a", "session-1", "actor-1", "uid-1", 1, self.actor_url
+        )
+        with self.assertRaises(InjectedExternalLoopCrash):
+            self.loop.run_tool_turn(
+                "tenant-a",
+                "session-1",
+                "store this",
+                "restart-turn",
+                interrupt_after_tool_result=True,
+            )
+        self.assertEqual(
+            self.loop.read_turn("tenant-a", "session-1", "restart-turn")["status"],
+            "tool_result_committed",
+        )
+        self.assertEqual(self.actor.operation_counts()["effects"], 1)
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, ScriptedToolInference())
+        resumed = self.loop.resume_tool_turn("tenant-a", "session-1", "restart-turn")
+        history = self.loop.read_history("tenant-a", "session-1")
+        self.assertTrue(resumed["output"].startswith("stored:session-1"))
+        self.assertEqual(
+            [item["role"] for item in history],
+            ["user", "assistant_tool_call", "tool", "assistant"],
+        )
+        self.assertEqual(
+            self.loop.read_turn("tenant-a", "session-1", "restart-turn")["status"],
+            "completed",
+        )
+        self.assertEqual(self.actor.operation_counts()["effects"], 1)
+
     def test_state_survives_actor_process_restart(self):
         written = self.tool("put-1", arguments={"key": "name", "value": "Ada"})
         self.assertEqual(written["version"], 1)
@@ -197,6 +238,26 @@ class Topology2ProtocolTest(unittest.TestCase):
             self.actor.operation_counts(),
             {"operations": 1, "effects": 1, "attempts": 2},
         )
+
+    def test_retryable_gateway_error_is_retried_with_same_identity(self):
+        replay = {
+            "tool_name": "state_put",
+            "key": "counter",
+            "value": 1,
+            "version": 1,
+            "duplicate": True,
+        }
+        with patch(
+            "poc.external_loop.request_json",
+            side_effect=[HTTPStatusError(503, {"error": "proxy reset"}), (200, replay)],
+        ) as mocked:
+            completed = self.tool("put-gateway", retry_connection_loss=True)
+        self.assertTrue(completed["duplicate"])
+        self.assertEqual(mocked.call_count, 2)
+        first_payload = mocked.call_args_list[0].args[2]
+        retry_payload = mocked.call_args_list[1].args[2]
+        self.assertEqual(first_payload["tool_call_id"], retry_payload["tool_call_id"])
+        self.assertEqual(retry_payload["attempt"], 2)
 
     def test_wrong_tenant_is_rejected_before_actor_call(self):
         with self.assertRaises(UnknownSession):
