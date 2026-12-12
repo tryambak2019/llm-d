@@ -33,6 +33,57 @@ class LiveConfigTest(unittest.TestCase):
         )
         self.assertEqual(embedded, public)
 
+    def test_modal_adapter_supports_cgroup_v1_and_v2_memory_peaks(self):
+        experiment_root = Path(__file__).parents[1]
+        modal_source_path = (
+            experiment_root.parent / "agentic-lifecycle-poc" / "modal_topology1.py"
+        )
+        modal_source = modal_source_path.read_text(encoding="utf-8")
+        self.assertIn('cgroup_root / "memory.peak"', modal_source)
+        self.assertIn('root / "memory.max_usage_in_bytes"', modal_source)
+        module = ast.parse(modal_source)
+        function = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_cgroup_memory_files"
+        )
+        namespace = {"Path": Path}
+        exec(  # noqa: S102 - execute the repository's extracted helper in isolation
+            compile(
+                ast.Module(body=[function], type_ignores=[]),
+                filename=str(modal_source_path),
+                mode="exec",
+            ),
+            namespace,
+        )
+        detect = namespace["_cgroup_memory_files"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "cgroup"
+            root.mkdir()
+            for name in ("memory.current", "memory.max", "memory.peak"):
+                (root / name).write_text("1")
+            version, files = detect(root, "0::/", "")
+            self.assertEqual(version, 2)
+            self.assertEqual(files["peak"], root / "memory.peak")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "cgroup"
+            mount = Path(directory) / "memory"
+            process_cgroup = mount / "ta-test"
+            root.mkdir()
+            process_cgroup.mkdir(parents=True)
+            for name in (
+                "memory.usage_in_bytes",
+                "memory.limit_in_bytes",
+                "memory.max_usage_in_bytes",
+            ):
+                (process_cgroup / name).write_text("1")
+            mountinfo = f"1 0 0:1 / {mount} rw - cgroup cgroup rw,memory\n"
+            version, files = detect(root, "6:memory:/ta-test", mountinfo)
+            self.assertEqual(version, 1)
+            self.assertEqual(
+                files["peak"], process_cgroup / "memory.max_usage_in_bytes"
+            )
+
     def test_public_config_is_pinned_and_contains_no_secret(self):
         with patch.dict(
             "os.environ",

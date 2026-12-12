@@ -289,6 +289,72 @@ def _cgroup_identity() -> str:
     return Path("/proc/self/cgroup").read_text(encoding="utf-8").strip()
 
 
+def _cgroup_memory_files(
+    cgroup_root: Path = Path("/sys/fs/cgroup"),
+    cgroup_identity: str | None = None,
+    mountinfo: str | None = None,
+) -> tuple[int, dict[str, Path]]:
+    v2 = {
+        "current": cgroup_root / "memory.current",
+        "maximum": cgroup_root / "memory.max",
+        "peak": cgroup_root / "memory.peak",
+    }
+    if all(path.exists() for path in v2.values()):
+        return 2, v2
+
+    memory_path = next(
+        (
+            line.rsplit(":", 1)[1]
+            for line in (cgroup_identity or _cgroup_identity()).splitlines()
+            if "memory" in line.split(":", 2)[1].split(",")
+        ),
+        "/",
+    )
+    v1_roots = []
+    mountinfo = (
+        mountinfo
+        if mountinfo is not None
+        else Path("/proc/self/mountinfo").read_text(encoding="utf-8")
+    )
+    for line in mountinfo.splitlines():
+        before, separator, after = line.partition(" - ")
+        if not separator:
+            continue
+        filesystem = after.split()
+        mount = before.split()
+        if (
+            len(filesystem) < 3
+            or filesystem[0] != "cgroup"
+            or "memory" not in filesystem[2].split(",")
+            or len(mount) < 5
+        ):
+            continue
+        mounted_root = mount[3].rstrip("/") or "/"
+        if memory_path == mounted_root:
+            relative = ""
+        elif memory_path.startswith(mounted_root.rstrip("/") + "/"):
+            relative = memory_path[len(mounted_root) :].lstrip("/")
+        else:
+            relative = memory_path.lstrip("/")
+        v1_roots.append(Path(mount[4]) / relative)
+    v1_roots.extend(
+        (
+            cgroup_root / "memory",
+            cgroup_root / "memory" / memory_path.lstrip("/"),
+            cgroup_root / memory_path.lstrip("/"),
+        )
+    )
+    for root in v1_roots:
+        v1 = {
+            "current": root / "memory.usage_in_bytes",
+            "maximum": root / "memory.limit_in_bytes",
+            "peak": root / "memory.max_usage_in_bytes",
+        }
+        if all(path.exists() for path in v1.values()):
+            return 1, v1
+    raise FileNotFoundError("no cgroup v1 or v2 memory controller files found")
+
+
 def _process_tree_rss_bytes(root_pid: int) -> tuple[int, int]:
     parents: dict[int, int] = {}
     rss_pages: dict[int, int] = {}
@@ -320,19 +386,20 @@ def _process_tree_rss_bytes(root_pid: int) -> tuple[int, int]:
 
 
 def _memory_sample() -> dict[str, float]:
-    cgroup = Path("/sys/fs/cgroup")
-    memory_max = (cgroup / "memory.max").read_text(encoding="utf-8").strip()
+    cgroup_version, files = _cgroup_memory_files()
+    memory_max = files["maximum"].read_text(encoding="utf-8").strip()
     if memory_max == "max":
         raise ValueError("memory.max is unbounded")
     process_tree_rss, process_count = _process_tree_rss_bytes(os.getpid())
     return {
         "cgroup_memory_current_bytes": float(
-            (cgroup / "memory.current").read_text(encoding="utf-8").strip()
+            files["current"].read_text(encoding="utf-8").strip()
         ),
         "cgroup_memory_max_bytes": float(memory_max),
         "cgroup_memory_peak_bytes": float(
-            (cgroup / "memory.peak").read_text(encoding="utf-8").strip()
+            files["peak"].read_text(encoding="utf-8").strip()
         ),
+        "cgroup_version": float(cgroup_version),
         "process_tree_rss_bytes": float(process_tree_rss),
         "process_tree_process_count": float(process_count),
     }
