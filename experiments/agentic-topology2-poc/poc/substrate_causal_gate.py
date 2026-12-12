@@ -96,6 +96,12 @@ def run(
     ate_cli: str,
     context: str,
     actor_port_base: int,
+    inference: Any | None = None,
+    stage: str = "real-substrate-causal-gate",
+    scope: str = (
+        "typed deterministic inference -> validated dispatch -> real Agent "
+        "Substrate actor -> durable result -> continuation; no LLM or GPU"
+    ),
 ) -> dict[str, Any]:
     if actors < 2:
         raise ValueError("at least two actors are required for independent faults")
@@ -146,7 +152,8 @@ def run(
                 )
                 processes[actor] = process
 
-            loop = ExternalLoop(str(database), ScriptedToolInference())
+            selected_inference = inference or ScriptedToolInference()
+            loop = ExternalLoop(str(database), selected_inference)
             for actor in actor_names:
                 wait_ready(f"{actor_urls[actor]}/readyz", processes[actor])
                 loop.register_session(
@@ -255,7 +262,10 @@ def run(
                     result = loop.run_tool_turn(
                         atespace,
                         actor,
-                        f"store workspace value for {actor}",
+                        (
+                            "Call state_put exactly once with key 'workspace' and "
+                            f"value 'value-{number}'. Do not answer before calling it."
+                        ),
                         turn_id,
                         fault=(
                             "after_commit_drop_reply"
@@ -274,7 +284,7 @@ def run(
                 raw_results = list(executor.map(exercise, actor_names))
 
             loop.close()
-            loop = ExternalLoop(str(database), ScriptedToolInference())
+            loop = ExternalLoop(str(database), selected_inference)
             crash_turn_id = next(
                 record["turn_id"]
                 for record in raw_results
@@ -457,11 +467,8 @@ def run(
 
         evidence = {
             "schema_version": 1,
-            "stage": "real-substrate-causal-gate",
-            "scope": (
-                "typed deterministic inference -> validated dispatch -> real Agent "
-                "Substrate actor -> durable result -> continuation; no LLM or GPU"
-            ),
+            "stage": stage,
+            "scope": scope,
             "source": {
                 "llm_d_commit": run_checked(["git", "rev-parse", "HEAD"]).strip(),
                 "agent_substrate_commit": run_checked(

@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import json
+import unittest
+from unittest.mock import patch
+
+from poc.native_inference import NativeResponsesInference
+from poc.protocol import encode_tool_result_prompt
+
+
+class NativeResponsesInferenceTest(unittest.TestCase):
+    def test_native_call_and_durable_continuation_use_responses_protocol(self):
+        requests = []
+
+        def respond(method, url, body, **kwargs):
+            requests.append((method, url, body, kwargs))
+            if len(requests) == 1:
+                return 200, {
+                    "id": "resp-tool-1",
+                    "output": [
+                        {
+                            "type": "function_call",
+                            "call_id": "call-1",
+                            "name": "state_put",
+                            "arguments": json.dumps(
+                                {"key": "workspace", "value": "native"}
+                            ),
+                        }
+                    ],
+                }
+            return 200, {
+                "id": "resp-final-1",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": "Stored natively."}
+                        ],
+                    }
+                ],
+            }
+
+        inference = NativeResponsesInference(
+            "http://llm-d.example", "Qwen/Qwen3-1.7B", api_key="secret"
+        )
+        with patch("poc.native_inference.request_json", side_effect=respond):
+            selected = inference("tenant", "session", "request-1", "store it")
+            completed = inference(
+                "tenant",
+                "session",
+                "request-2",
+                encode_tool_result_prompt(
+                    {"key": "workspace", "value": "native", "version": 1},
+                    selected.tool_calls[0].tool_call_id,
+                    selected.provider_response_id,
+                ),
+            )
+
+        self.assertEqual(selected.provider_response_id, "resp-tool-1")
+        self.assertEqual(selected.tool_calls[0].name, "state_put")
+        self.assertEqual(completed.final_text, "Stored natively.")
+        self.assertEqual(requests[0][0:2], ("POST", "http://llm-d.example/v1/responses"))
+        self.assertEqual(requests[0][2]["tool_choice"], "auto")
+        self.assertEqual(requests[0][3]["headers"]["Authorization"], "Bearer secret")
+        continuation = requests[1][2]
+        self.assertEqual(continuation["previous_response_id"], "resp-tool-1")
+        self.assertEqual(continuation["input"][0]["type"], "function_call_output")
+        self.assertEqual(continuation["input"][0]["call_id"], "call-1")
+
+    def test_malformed_native_arguments_are_not_reinterpreted_as_text(self):
+        inference = NativeResponsesInference("http://llm-d.example", "model")
+        payload = {
+            "id": "resp-bad",
+            "output": [
+                {
+                    "type": "function_call",
+                    "call_id": "call-bad",
+                    "name": "state_put",
+                    "arguments": "not-json",
+                }
+            ],
+        }
+        with patch(
+            "poc.native_inference.request_json", return_value=(200, payload)
+        ):
+            with self.assertRaisesRegex(ValueError, "invalid JSON"):
+                inference("tenant", "session", "request", "store it")
+
+    def test_continuation_requires_durable_provider_identity(self):
+        inference = NativeResponsesInference("http://llm-d.example", "model")
+        prompt = encode_tool_result_prompt(
+            {"key": "workspace", "version": 1}, "call-1", None
+        )
+        with self.assertRaisesRegex(ValueError, "provider_response_id"):
+            inference("tenant", "session", "request", prompt)
+
+    def test_mixed_native_text_and_tool_call_is_rejected(self):
+        payload = {
+            "id": "resp-mixed",
+            "output": [
+                {
+                    "type": "function_call",
+                    "call_id": "call-1",
+                    "name": "state_get",
+                    "arguments": '{"key":"workspace"}',
+                },
+                {
+                    "type": "message",
+                    "content": [{"type": "output_text", "text": "also text"}],
+                },
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, "cannot mix"):
+            NativeResponsesInference._parse_response(payload)
+
+
+if __name__ == "__main__":
+    unittest.main()

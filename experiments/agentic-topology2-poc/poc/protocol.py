@@ -20,6 +20,50 @@ class ToolCall:
 class InferenceResponse:
     final_text: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
+    provider_response_id: str | None = None
+
+
+def encode_tool_result_prompt(
+    tool_result: dict[str, Any],
+    tool_call_id: str,
+    provider_response_id: str | None,
+) -> str:
+    """Encode durable continuation inputs for stateless inference adapters."""
+    return TOOL_RESULT_PREFIX + json.dumps(
+        {
+            "provider_response_id": provider_response_id,
+            "tool_call_id": tool_call_id,
+            "tool_result": tool_result,
+        },
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def decode_tool_result_prompt(prompt: str) -> dict[str, Any]:
+    if not prompt.startswith(TOOL_RESULT_PREFIX):
+        raise ValueError("not a tool-result continuation prompt")
+    payload = json.loads(prompt.removeprefix(TOOL_RESULT_PREFIX))
+    if not isinstance(payload, dict):
+        raise ValueError("tool-result continuation must be a JSON object")
+    # Backward compatibility for evidence generated before continuation
+    # metadata was made durable.
+    if "tool_result" not in payload:
+        return {
+            "provider_response_id": None,
+            "tool_call_id": None,
+            "tool_result": payload,
+        }
+    if set(payload) != {
+        "provider_response_id",
+        "tool_call_id",
+        "tool_result",
+    }:
+        raise ValueError("unexpected tool-result continuation fields")
+    if not isinstance(payload["tool_result"], dict):
+        raise ValueError("tool_result must be a JSON object")
+    return payload
 
 
 def normalize_response(response: str | InferenceResponse) -> InferenceResponse:
@@ -66,7 +110,7 @@ class ScriptedToolInference:
         self, tenant_id: str, session_id: str, request_id: str, prompt: str
     ) -> InferenceResponse:
         if prompt.startswith(TOOL_RESULT_PREFIX):
-            result = json.loads(prompt.removeprefix(TOOL_RESULT_PREFIX))
+            result = decode_tool_result_prompt(prompt)["tool_result"]
             return InferenceResponse(
                 final_text=f"stored:{session_id}:{result['key']}:{result['version']}"
             )

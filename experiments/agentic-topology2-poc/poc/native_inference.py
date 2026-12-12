@@ -1,0 +1,177 @@
+"""Strict adapter for native OpenAI Responses API tool calls."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .httpjson import request_json
+from .protocol import (
+    TOOL_RESULT_PREFIX,
+    InferenceResponse,
+    ToolCall,
+    decode_tool_result_prompt,
+)
+
+
+STATE_TOOLS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "name": "state_put",
+        "description": "Durably store one value in the session actor.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "key": {"type": "string"},
+                "value": {},
+            },
+            "required": ["key", "value"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "type": "function",
+        "name": "state_get",
+        "description": "Read one value from the session actor.",
+        "parameters": {
+            "type": "object",
+            "properties": {"key": {"type": "string"}},
+            "required": ["key"],
+            "additionalProperties": False,
+        },
+    },
+]
+
+
+class NativeResponsesInference:
+    """Use provider-native structured calls; never parse calls from model text."""
+
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        *,
+        api_key: str | None = None,
+        timeout: float = 120,
+        max_output_tokens: int = 256,
+    ) -> None:
+        if not base_url or not model:
+            raise ValueError("base_url and model are required")
+        self._url = base_url.rstrip("/") + "/v1/responses"
+        self._model = model
+        self._timeout = timeout
+        self._max_output_tokens = max_output_tokens
+        self._headers = (
+            {"Authorization": f"Bearer {api_key}"} if api_key is not None else {}
+        )
+
+    def __call__(
+        self, tenant_id: str, session_id: str, request_id: str, prompt: str
+    ) -> InferenceResponse:
+        del tenant_id, session_id
+        if prompt.startswith(TOOL_RESULT_PREFIX):
+            continuation = decode_tool_result_prompt(prompt)
+            response_id = continuation["provider_response_id"]
+            call_id = continuation["tool_call_id"]
+            if not isinstance(response_id, str) or not response_id:
+                raise ValueError("native continuation requires provider_response_id")
+            if not isinstance(call_id, str) or not call_id:
+                raise ValueError("native continuation requires tool_call_id")
+            body: dict[str, Any] = {
+                "model": self._model,
+                "previous_response_id": response_id,
+                "input": [
+                    {
+                        "type": "function_call_output",
+                        "call_id": call_id,
+                        "output": json.dumps(
+                            continuation["tool_result"],
+                            allow_nan=False,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ),
+                    }
+                ],
+                "store": True,
+                "max_output_tokens": self._max_output_tokens,
+                "temperature": 0,
+            }
+        else:
+            body = {
+                "model": self._model,
+                "input": prompt,
+                "tools": STATE_TOOLS,
+                "tool_choice": "auto",
+                "store": True,
+                "max_output_tokens": self._max_output_tokens,
+                "temperature": 0,
+            }
+        body["metadata"] = {"external_request_id": request_id}
+        _, payload = request_json(
+            "POST",
+            self._url,
+            body,
+            timeout=self._timeout,
+            headers=self._headers,
+        )
+        return self._parse_response(payload)
+
+    @staticmethod
+    def _parse_response(payload: dict[str, Any]) -> InferenceResponse:
+        response_id = payload.get("id")
+        output = payload.get("output")
+        if not isinstance(response_id, str) or not response_id:
+            raise ValueError("native response requires a non-empty id")
+        if not isinstance(output, list):
+            raise ValueError("native response output must be a list")
+
+        calls: list[ToolCall] = []
+        text_parts: list[str] = []
+        for item in output:
+            if not isinstance(item, dict):
+                raise ValueError("native response output items must be objects")
+            item_type = item.get("type")
+            if item_type == "function_call":
+                arguments = item.get("arguments")
+                if not isinstance(arguments, str):
+                    raise ValueError("function_call arguments must be a JSON string")
+                try:
+                    decoded = json.loads(arguments)
+                except json.JSONDecodeError as error:
+                    raise ValueError("function_call arguments are invalid JSON") from error
+                if not isinstance(decoded, dict):
+                    raise ValueError("function_call arguments must decode to an object")
+                calls.append(
+                    ToolCall(
+                        tool_call_id=_required_string(item, "call_id"),
+                        name=_required_string(item, "name"),
+                        arguments=decoded,
+                    )
+                )
+            elif item_type == "message":
+                content = item.get("content")
+                if not isinstance(content, list):
+                    raise ValueError("message content must be a list")
+                for part in content:
+                    if not isinstance(part, dict):
+                        raise ValueError("message content items must be objects")
+                    if part.get("type") == "output_text":
+                        text_parts.append(_required_string(part, "text"))
+
+        final_text = "".join(text_parts) or None
+        if calls and final_text is not None:
+            raise ValueError("native response cannot mix tool calls and final text")
+        if not calls and final_text is None:
+            raise ValueError("native response contains neither a tool call nor final text")
+        return InferenceResponse(
+            final_text=final_text,
+            tool_calls=tuple(calls),
+            provider_response_id=response_id,
+        )
+
+
+def _required_string(value: dict[str, Any], field: str) -> str:
+    result = value.get(field)
+    if not isinstance(result, str) or not result:
+        raise ValueError(f"native response requires non-empty {field}")
+    return result

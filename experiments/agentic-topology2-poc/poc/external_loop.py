@@ -13,8 +13,9 @@ from typing import Any, ClassVar
 from .events import emit
 from .httpjson import HTTPStatusError, request_json
 from .protocol import (
-    TOOL_RESULT_PREFIX,
     InferenceResponse,
+    encode_tool_result_prompt,
+    normalize_response,
     require_final_text,
     require_single_tool_call,
 )
@@ -113,12 +114,20 @@ class ExternalLoop:
                     first_request_id TEXT NOT NULL,
                     tool_call_json TEXT,
                     tool_result_json TEXT,
+                    provider_response_id TEXT,
                     continuation_request_id TEXT,
                     final_text TEXT,
                     PRIMARY KEY(tenant_id, agent_session_id, turn_id)
                 )
                 """
             )
+            turn_columns = {
+                row[1] for row in self._connection.execute("PRAGMA table_info(turns)")
+            }
+            if "provider_response_id" not in turn_columns:
+                self._connection.execute(
+                    "ALTER TABLE turns ADD COLUMN provider_response_id TEXT"
+                )
 
     def close(self) -> None:
         self._connection.close()
@@ -323,7 +332,8 @@ class ExternalLoop:
             inference_request_id=first_request_id,
             inference_phase="tool-selection",
         )
-        call = require_single_tool_call(inference_response)
+        normalized_response = normalize_response(inference_response)
+        call = require_single_tool_call(normalized_response)
         call_json = json.dumps(
             {
                 "tool_call_id": call.tool_call_id,
@@ -342,6 +352,7 @@ class ExternalLoop:
             turn_id,
             status="tool_selected",
             tool_call_json=call_json,
+            provider_response_id=normalized_response.provider_response_id,
         )
         emit(
             "model_tool_call_completed",
@@ -411,6 +422,7 @@ class ExternalLoop:
             call.tool_call_id,
             tool_result,
             first_request_id,
+            normalized_response.provider_response_id,
         )
 
     def resume_tool_turn(
@@ -450,6 +462,7 @@ class ExternalLoop:
                 call["tool_call_id"],
                 tool_result,
                 row["first_request_id"],
+                row["provider_response_id"],
             )
 
     def _continue_tool_turn(
@@ -461,6 +474,7 @@ class ExternalLoop:
         tool_call_id: str,
         tool_result: dict[str, Any],
         first_request_id: str,
+        provider_response_id: str | None,
     ) -> dict[str, Any]:
         tool_json = json.dumps(tool_result, sort_keys=True, separators=(",", ":"))
         continuation_request_id = str(uuid.uuid4())
@@ -486,7 +500,9 @@ class ExternalLoop:
                 tenant_id,
                 session_id,
                 continuation_request_id,
-                TOOL_RESULT_PREFIX + tool_json,
+                encode_tool_result_prompt(
+                    tool_result, tool_call_id, provider_response_id
+                ),
             )
         )
         self._append_history(tenant_id, session_id, turn_id, "assistant", output)
@@ -719,6 +735,7 @@ class ExternalLoop:
         allowed = {
             "tool_call_json",
             "tool_result_json",
+            "provider_response_id",
             "continuation_request_id",
             "final_text",
         }

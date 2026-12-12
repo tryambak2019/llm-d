@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import threading
 import unittest
@@ -190,6 +191,57 @@ class Topology2ProtocolTest(unittest.TestCase):
             "completed",
         )
         self.assertEqual(self.actor.operation_counts()["effects"], 1)
+
+    def test_provider_response_id_survives_restart_for_continuation(self):
+        prompts = []
+
+        def native_shaped(*args):
+            prompt = args[-1]
+            prompts.append(prompt)
+            if prompt.startswith("topology2-tool-result:"):
+                return InferenceResponse(final_text="native continuation complete")
+            return InferenceResponse(
+                tool_calls=(
+                    ToolCall(
+                        "native-call-1",
+                        "state_put",
+                        {"key": "workspace", "value": "native"},
+                    ),
+                ),
+                provider_response_id="native-response-1",
+            )
+
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, native_shaped)
+        self.loop.register_session(
+            "tenant-a", "session-1", "actor-1", "uid-1", 1, self.actor_url
+        )
+        with self.assertRaises(InjectedExternalLoopCrash):
+            self.loop.run_tool_turn(
+                "tenant-a",
+                "session-1",
+                "store natively",
+                "native-restart-turn",
+                interrupt_after_tool_result=True,
+            )
+        record = self.loop.read_turn(
+            "tenant-a", "session-1", "native-restart-turn"
+        )
+        self.assertEqual(record["provider_response_id"], "native-response-1")
+
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, native_shaped)
+        result = self.loop.resume_tool_turn(
+            "tenant-a", "session-1", "native-restart-turn"
+        )
+        continuation = json.loads(
+            prompts[-1].removeprefix("topology2-tool-result:")
+        )
+        self.assertEqual(
+            continuation["provider_response_id"], "native-response-1"
+        )
+        self.assertEqual(continuation["tool_call_id"], "native-call-1")
+        self.assertEqual(result["output"], "native continuation complete")
 
     def test_state_survives_actor_process_restart(self):
         written = self.tool("put-1", arguments={"key": "name", "value": "Ada"})
