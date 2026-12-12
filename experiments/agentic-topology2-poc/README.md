@@ -298,8 +298,8 @@ string length is not accepted as evidence of token count.
 The first stage runs every point once. If a first miss appears, only that point
 and the preceding passing point receive a second independent lifecycle. This
 adaptive stop rule caps the complete screen at seven lifecycles. A point passes
-only when request-aligned metrics show CPU load bytes and external hits during
-seeded replays, no such activity for the unseeded control, observed store
+only when request-aligned metrics show CPU load bytes and external hits for
+every seeded replay, no such activity for the unseeded control, observed store
 bytes, zero request errors, and zero allocation failures.
 
 Deploy the offload endpoint before each point, then use the disposable-token

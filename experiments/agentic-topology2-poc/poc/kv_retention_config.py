@@ -54,6 +54,8 @@ def validate_kv_retention_config(config: dict[str, Any]) -> list[str]:
         errors.append("store and load byte evidence are required")
     if not gates.get("require_external_hit"):
         errors.append("external hit evidence is required")
+    if gates.get("require_all_seeded_replays_retained") is not True:
+        errors.append("every seeded replay must show retention")
     if gates.get("maximum_allocation_failures") != 0:
         errors.append("allocation failures must remain zero")
     cost = config.get("cost") or {}

@@ -116,9 +116,11 @@ def build_point_report(output_dir: Path) -> dict[str, Any]:
         stop_reasons.append("negative-control-unexpected-hit")
     if config["gates"]["require_store_bytes"] and not store_bytes:
         stop_reasons.append("store-bytes-missing")
-    if config["gates"]["require_load_bytes"] and not replay_load_hits:
+    all_replays_loaded = replay_load_hits == len(replay_rows)
+    all_replays_hit = replay_external_hits == len(replay_rows)
+    if config["gates"]["require_load_bytes"] and not all_replays_loaded:
         stop_reasons.append("replay-load-bytes-missing")
-    if config["gates"]["require_external_hit"] and not replay_external_hits:
+    if config["gates"]["require_external_hit"] and not all_replays_hit:
         stop_reasons.append("replay-external-hit-missing")
     if allocation_failures > config["gates"]["maximum_allocation_failures"]:
         stop_reasons.append("offload-allocation-failure")

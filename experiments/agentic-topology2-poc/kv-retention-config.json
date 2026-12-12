@@ -24,6 +24,7 @@
     "require_store_bytes": true,
     "require_load_bytes": true,
     "require_external_hit": true,
+    "require_all_seeded_replays_retained": true,
     "maximum_allocation_failures": 0
   },
   "cost": {

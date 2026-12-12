@@ -77,6 +77,9 @@ class PerformanceStudyTest(unittest.TestCase):
         invalid = json.loads(json.dumps(config))
         invalid["independent_app_lifecycle_per_point"] = False
         self.assertTrue(validate_kv_retention_config(invalid))
+        invalid = json.loads(json.dumps(config))
+        invalid["gates"]["require_all_seeded_replays_retained"] = False
+        self.assertTrue(validate_kv_retention_config(invalid))
         self.assertEqual(
             retention_prompt(128, 4, 1), retention_prompt(128, 4, 1)
         )
