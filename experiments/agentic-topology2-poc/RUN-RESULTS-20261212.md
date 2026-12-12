@@ -80,16 +80,56 @@ because inference remains scripted rather than a live structured llm-d model
 response, and the fault matrix covers one external-loop crash boundary rather
 than all actor/orchestrator races.
 
+## Native Responses protocol through real Agent Substrate
+
+Committed implementation revisions:
+
+```text
+llm-d: 604cc00e51996f476ea4911b869758de785437dc
+Agent Substrate: 5641b74d36bb902076da2c521f98816ee3237804
+```
+
+The committed-source run `substrate-causal-1797111770127436000` passed. Its
+stage is `native-responses-real-substrate-protocol-gate`; the recorded scope
+explicitly identifies the provider as a synthetic protocol fixture and makes
+no LLM or GPU claim.
+
+| Assertion | Result |
+| --- | --- |
+| Native initial Responses objects | five structured `function_call` objects |
+| Native continuation objects | five `function_call_output` requests with `previous_response_id` |
+| Real actor causal turns | five complete turns, one operation and one effect each |
+| Actor 1 lost reply | two attempts, one effect, committed result replayed |
+| Actor 2 external-loop restart | provider response ID recovered from SQLite; continuation completed |
+| Negative controls | malformed call, wrong tenant, and stale epoch rejected |
+| Authoritative lifecycle | valid; no errors; all five target actors suspended after cleanup |
+| Actor worker time | 5.325299 seconds aggregate |
+| Lifecycle overhead | 8.545293 seconds aggregate |
+| Gate failures | none |
+
+The transcript contains ten requests: five initial calls and five
+continuations. The adapter rejects malformed JSON arguments, unsupported tool
+shapes, and responses that mix a tool call with final text. The full suite has
+60 passing tests.
+
+Confidence is **9/10** that the external loop is compatible with the native
+Responses tool-call wire contract and can drive the proven real-actor path.
+One point is withheld because a fixture deterministically selects the tool;
+model/template behavior on the pinned Qwen3 runtime remains unmeasured.
+
 ## Evidence retention
 
 Run-specific UUIDs, timestamps, SQLite state, actor container logs, application
 events, and authoritative lifecycle logs remain under ignored `artifacts/`
 directories. The committed-source Stage B evidence is copied into the
 standalone harness under `artifacts/substrate-causal-20261212-v3`.
+The committed-source native protocol evidence is retained under
+`artifacts/native-substrate-20261212-v2`.
 
 ## Claims not supported
 
-These runs do not prove native llm-d tool calling, production identity,
-session-directed KV placement, complete crash/race safety, or production
-capacity/reliability. Those boundaries are mapped to separate follow-up changes
-in `REPRODUCIBILITY.md`.
+These runs prove consumption of native response objects, but do not prove that
+a live model produces the correct native tool call. They also do not prove
+production identity, session-directed KV placement, complete crash/race safety,
+or production capacity/reliability. Those boundaries are mapped to separate
+follow-up changes in `REPRODUCIBILITY.md`.

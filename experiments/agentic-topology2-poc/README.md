@@ -27,7 +27,10 @@ actor. The actor image contains no model client or model credential.
    claiming that the scripted producer is an LLM.
 3. **Substrate gate:** the same workload runs through five real suspended actors
    and measures authoritative lifecycle transitions.
-4. **Conditional live inference:** after the local gates pass, the external
+4. **Native Responses protocol gate:** native `/v1/responses` `function_call`
+   and `function_call_output` objects drive the five real actors. The local
+   provider is an explicit synthetic protocol fixture, not a model.
+5. **Conditional live inference:** after the local gates pass, the external
    loop may use the existing authenticated Envoy -> llm-d EPP -> vLLM Modal
    route. Modal is never launched by GitHub Actions.
 
@@ -105,6 +108,21 @@ and negative controls. It uses no LLM or GPU.
 
 The original paired lifecycle comparison remains available for the selective
 wake versus always-on worker-time comparison:
+
+Validate the native Responses wire contract through those same actors without
+starting a model or GPU:
+
+```bash
+export ATE_CLI=/path/to/kubectl-ate
+scripts/run-native-substrate.sh
+```
+
+This gate accepts only provider-structured tool calls; it does not parse JSON
+from model text. It persists the provider response ID beside the durable turn,
+then supplies it as `previous_response_id` with a `function_call_output` after
+tool completion. The generated transcript identifies its provider as a
+synthetic protocol fixture, so a pass establishes adapter and orchestration
+compatibility but not model tool-selection behavior.
 
 Resolve the completed GitHub actor build without waiting in a terminal:
 

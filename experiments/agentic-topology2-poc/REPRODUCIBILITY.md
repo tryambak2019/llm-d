@@ -10,6 +10,7 @@ The deterministic causal result is based on these repository revisions:
 | Agent Substrate | local `main` and `origin/main` | `5641b74d36bb902076da2c521f98816ee3237804` |
 | llm-d experiment branch before this change | `poc/llm-d-agentic-topology2` | `28d878bb05ccf93cf98fc47ee9aedcdf7e8e84a5` |
 | real-Substrate causal implementation | `poc/llm-d-agentic-topology2` | `5368213b8162598005e91701474f2e8be0ce6da4` |
+| native Responses/Substrate implementation | `poc/llm-d-agentic-topology2` | `604cc00e51996f476ea4911b869758de785437dc` |
 
 These are locally resolved Git references. Reproduction should record fresh
 remote references if the named branches advance.
@@ -28,6 +29,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
 ATE_CLI=/path/to/kubectl-ate \
   TOPOLOGY2_RESULTS_DIR="$PWD/artifacts/substrate-causal-reproduction" \
   scripts/run-substrate-causal.sh
+
+ATE_CLI=/path/to/kubectl-ate \
+  TOPOLOGY2_RESULTS_DIR="$PWD/artifacts/native-substrate-reproduction" \
+  scripts/run-native-substrate.sh
 ```
 
 The tests use temporary SQLite databases and localhost HTTP ports. The causal
@@ -52,6 +57,14 @@ five `topology2-agent-*` actors, and `kubectl-ate`. It does not deploy or replac
 actors. The runner uses existing actor proxies, records baseline counters,
 performs the causal turns, and synchronously suspends every actor during normal
 completion and best-effort failure cleanup.
+
+The native protocol runner reuses that harness and starts a localhost fixture
+that implements the structured `/v1/responses` objects used by llm-d's
+Agentic API. It records five initial `function_call` responses and five
+`function_call_output` continuations. The provider response ID is stored in the
+SQLite turn journal, so the injected external-loop restart recovers without
+in-memory provider state. The fixture is synthetic and cannot establish that a
+model will select the correct tool.
 
 ## What works without changes to either main branch
 
@@ -84,6 +97,11 @@ The causal gate adds only harness behavior:
 - a durable external-loop turn journal and restart from the
   post-result/pre-continuation boundary;
 - authoritative real-actor lifecycle and container-effect reconciliation.
+- a strict native Responses adapter that rejects malformed argument JSON and
+  mixed tool/text responses;
+- durable provider response identity and stateless continuation recovery;
+- a native wire-protocol transcript through the five real actors, explicitly
+  labelled as synthetic non-model evidence.
 
 The scripted producer is deliberately labelled as non-LLM evidence. It proves
 the orchestration and durability invariant while removing model variability.
@@ -92,7 +110,8 @@ the orchestration and durability invariant while removing model variability.
 
 | Desired claim | Missing evidence or capability | Correct change location |
 | --- | --- | --- |
-| A live model tool call causes the actor effect | The deployed `/v1/completions` path returns text; the experiment has not established a native, typed tool-call response on that pinned runtime | inference adapter or supported llm-d/vLLM tool-calling configuration, then a live gate |
+| The external loop consumes native typed tool-call responses | Closed for the Responses wire contract at `604cc00e`; five real actors passed, including persisted `previous_response_id` recovery | no additional harness protocol change required |
+| A live model tool call causes the actor effect | The local native provider is a synthetic fixture, and the deployed experiment route remains text-only `/v1/completions` | run this adapter against a pinned llm-d/vLLM `/v1/responses` model endpoint |
 | A real suspended actor performs the causally selected call | Closed for deterministic typed inference at `5368213b`; five actors passed with authoritative lifecycle evidence | no Agent Substrate component change required |
 | Recovery after result commit and before continuation | Closed for the injected external-loop restart boundary; the durable result continued without another actor effect | additional boundary injections remain reliability hardening |
 | Complete crash/race safety | Only one external-loop crash boundary is exercised; actor crash, reordered lifecycle actions, concurrent same-session recovery, and partial deletion remain untested | harness fault matrix before broader reliability claims |
@@ -106,12 +125,12 @@ Keep the causal harness change separate from component proposals. Its reviewable
 claim is: the external architecture can enforce one validated durable effect
 and continue inference from that result under deterministic reply loss.
 
-A live structured-tool integration should be a second change after confirming
-the supported API and model template. A Substrate change is justified only if
-that integration identifies a missing lifecycle, identity, or addressing
-primitive; the current evidence does not identify one. Session-directed KV
-placement is an independent proposal because it changes cache control rather
-than tool-call correctness.
+A live structured-tool integration should replace only the fixture endpoint;
+the native adapter and real-Substrate path are independently proven. A
+Substrate change is justified only if live integration identifies a missing
+lifecycle, identity, or addressing primitive; the current evidence does not
+identify one. Session-directed KV placement is an independent proposal because
+it changes cache control rather than tool-call correctness.
 
 This decomposition prevents the successful harness result from being used to
 claim native upstream orchestration, production reliability, or complete
