@@ -133,3 +133,46 @@ a live model produces the correct native tool call. They also do not prove
 production identity, session-directed KV placement, complete crash/race safety,
 or production capacity/reliability. Those boundaries are mapped to separate
 follow-up changes in `REPRODUCIBILITY.md`.
+
+## Modal KV-tier closure attempt 1 (invalid; excluded)
+
+On 2026-12-12, commit `e50580f6bb60c2d19f8fe2d9a80f447a8b7b74e4`
+was used to stage the pinned model and run the first live preflight against
+Modal app `ap-iOGp0gIHc8DESPbtWqGxZN`. The immutable runtime image was
+`sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03`.
+Modal function metadata and runtime logs agreed on one NVIDIA L4, 49,152 MiB
+of configured memory, vLLM 0.31.0, Qwen3-1.7B revision
+`70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`, and exactly 25,769,803,776
+bytes of CPU KV offload.
+
+The attempt stopped during runtime preflight, before the 29-request study, and
+is excluded from the two valid repetitions. One five-token warmup completed.
+The conservative GPU allocation-to-stop upper bound was 228 seconds; the
+600-second watchdog did not trigger. Modal reports the app stopped with zero
+tasks.
+
+The preflight correctly rejected the attempt for three reasons:
+
+1. Modal did not expose cgroup v1 or v2 memory controller files to the
+   container, so every sample recorded `memory:FileNotFoundError` and no
+   `memory.peak` value.
+2. The first two metric samples, taken within approximately one second of the
+   warmup completing, did not yet contain the five operation-backed vLLM KV
+   offload counters required by the contract. The v0.31.0 source defines those
+   counter names, so an unchanged paid rerun would not distinguish delayed
+   publication from absent instrumentation.
+3. Cleanup queried Modal calls, stats, and provider metrics only after stopping
+   the app. All three commands returned `App 'llmd-agentic-topology1' not
+   found`, leaving those RCA exports empty.
+
+The live function timeout was 600 seconds, but the generic nested `live_config`
+recorded 900 seconds. The endpoint-ready event and Modal function metadata both
+recorded the authoritative 600-second value; the duplicate manifest field must
+be corrected to remove contradictory evidence.
+
+Evidence remains locally under ignored directory
+`artifacts/modal-kv-tier-validation-1-20261212-live`. No automatic rerun or
+lifecycle 2 was started. A new paid attempt requires an explicit decision after
+the counter-publication wait, provider-export ordering, memory-evidence
+substitution or contract change, and duplicate-timeout field are resolved and
+locally tested.
