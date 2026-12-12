@@ -272,7 +272,38 @@ class KvTierValidationTest(unittest.TestCase):
             path.write_text("".join(json.dumps(row) + "\n" for row in rows))
             report = build_report(root)
         self.assertFalse(report["lifecycle_valid"])
-        self.assertIn("evidence-windows", report["invalid_reasons"])
+        self.assertIn("offload-counter-pipeline", report["invalid_reasons"])
+
+    def test_lazy_allocation_failure_series_is_semantic_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "one"
+            _write_lifecycle(root, 1)
+            path = root / "metrics/vllm-timeseries.jsonl"
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            for row in rows:
+                row["metrics"].pop("vllm:kv_offload_allocation_failure_total", None)
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            report = build_report(root)
+        self.assertTrue(report["lifecycle_passed"], report["stop_reasons"])
+        self.assertFalse(report["allocation_failure_counter_emitted"])
+        self.assertEqual(report["allocation_failures_observed"], 0)
+
+    def test_missing_operation_pipeline_is_not_semantic_zero(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "one"
+            _write_lifecycle(root, 1)
+            path = root / "metrics/vllm-timeseries.jsonl"
+            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            for row in rows:
+                for family in (
+                    "vllm:kv_offload_load_bytes_total",
+                    "vllm:kv_offload_load_time_total",
+                ):
+                    row["metrics"].pop(family, None)
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            report = build_report(root)
+        self.assertFalse(report["lifecycle_valid"])
+        self.assertIn("offload-counter-pipeline", report["invalid_reasons"])
 
     def test_aggregate_requires_independent_forward_and_reverse_runs(self):
         with tempfile.TemporaryDirectory() as directory:

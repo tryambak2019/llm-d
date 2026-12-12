@@ -157,13 +157,17 @@ The preflight correctly rejected the attempt for three reasons:
    container, so every sample recorded `memory:FileNotFoundError` and no
    `memory.peak` value.
 2. The first two metric samples, taken within approximately one second of the
-   warmup completing, did not yet contain the five operation-backed vLLM KV
-   offload counters required by the contract. The v0.31.0 source defines those
-   counter names, so an unchanged paid rerun would not distinguish delayed
-   publication from absent instrumentation.
+   warmup completing, did not contain operation-backed vLLM KV offload
+   counters. The pinned v0.31.0 source and Prometheus labeled-series semantics
+   establish that these counters bind only after their corresponding operation;
+   requiring them before seed/store and replay/load was a harness defect.
 3. Cleanup queried Modal calls, stats, and provider metrics only after stopping
    the app. All three commands returned `App 'llmd-agentic-topology1' not
-   found`, leaving those RCA exports empty.
+   found` because they used the deployment name. A later read-only query using
+   captured Function ID `fu-t4FF1fKc16DehsBZUOhhrF` recovered historical stats
+   and metrics, including one successful input, 222.87-second end-to-end
+   latency, 221.76-second startup, and 27.19 GiB memory p99. Provider p99 is not
+   a container maximum and does not satisfy the `memory.peak` gate.
 
 The live function timeout was 600 seconds, but the generic nested `live_config`
 recorded 900 seconds. The endpoint-ready event and Modal function metadata both
@@ -173,6 +177,7 @@ be corrected to remove contradictory evidence.
 Evidence remains locally under ignored directory
 `artifacts/modal-kv-tier-validation-1-20261212-live`. No automatic rerun or
 lifecycle 2 was started. A new paid attempt requires an explicit decision after
-the counter-publication wait, provider-export ordering, memory-evidence
-substitution or contract change, and duplicate-timeout field are resolved and
-locally tested.
+the strict `memory.peak` evidence source or an explicitly weaker memory contract
+is resolved. Counter phase ordering, Function-ID provider exports, the exact
+48 GiB hard limit, partial RSS capture, and the duplicate timeout field are
+covered by the post-attempt harness correction.

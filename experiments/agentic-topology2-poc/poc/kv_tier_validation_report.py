@@ -31,6 +31,8 @@ def _counter_window(
     start: float,
     end: float,
     maximum_gap: float,
+    *,
+    missing_as_zero: bool = False,
 ) -> dict[str, Any]:
     before = [sample for sample in samples if sample["wall_time"] <= start]
     after = [sample for sample in samples if sample["wall_time"] >= end]
@@ -40,7 +42,7 @@ def _counter_window(
     last = after[0]
     first_value = _family_value(first, family)
     last_value = _family_value(last, family)
-    if first_value is None or last_value is None:
+    if not missing_as_zero and (first_value is None or last_value is None):
         return {"delta": None, "valid": False, "reason": "metric-family-missing"}
     if first.get("errors") or last.get("errors"):
         return {"delta": None, "valid": False, "reason": "bracket-sample-error"}
@@ -49,6 +51,10 @@ def _counter_window(
         or last["wall_time"] - end > maximum_gap
     ):
         return {"delta": None, "valid": False, "reason": "bracket-gap"}
+    first_emitted = first_value is not None
+    last_emitted = last_value is not None
+    first_value = first_value if first_emitted else 0.0
+    last_value = last_value if last_emitted else 0.0
     if last_value < first_value:
         return {"delta": None, "valid": False, "reason": "counter-reset"}
     return {
@@ -59,6 +65,11 @@ def _counter_window(
         "after_wall_time": last["wall_time"],
         "before_value": first_value,
         "after_value": last_value,
+        "before_series_emitted": first_emitted,
+        "after_series_emitted": last_emitted,
+        "missing_series_semantics": "zero-until-first-observation"
+        if missing_as_zero and not (first_emitted and last_emitted)
+        else None,
     }
 
 
@@ -80,6 +91,7 @@ def _request_window(
             row["started_epoch"],
             end,
             config["maximum_metric_gap_seconds"],
+            missing_as_zero=name in {"load_bytes", "load_time_seconds"},
         )
         for name, family in families.items()
     }
@@ -178,6 +190,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
             study["baseline_epoch"],
             study["pre_replay_epoch"],
             config["maximum_metric_gap_seconds"],
+            missing_as_zero=True,
         ),
         "time_seconds": _counter_window(
             samples,
@@ -185,6 +198,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
             study["baseline_epoch"],
             study["pre_replay_epoch"],
             config["maximum_metric_gap_seconds"],
+            missing_as_zero=True,
         ),
     }
     control_windows = _request_window(samples, study["control"], config)
@@ -254,6 +268,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         study["baseline_epoch"],
         final_end,
         config["maximum_metric_gap_seconds"],
+        missing_as_zero=True,
     )
     allocation_failures = allocation_window["delta"]
     memory_maximum = _summary_maximum(
@@ -274,8 +289,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         and event.get("gpu") == config["gpu"]
         and event.get("kv_offload_bytes") == config["cpu_offload_bytes"]
         and event.get("modal_memory_bytes") == config["modal_memory_bytes"]
-        and (event.get("runtime_versions") or {}).get("vllm")
-        == config["vllm_version"]
+        and (event.get("runtime_versions") or {}).get("vllm") == config["vllm_version"]
         and event.get("metrics_sample_seconds") == config["metrics_sample_seconds"]
         for event in ready_events
     )
@@ -299,6 +313,15 @@ def build_report(output_dir: Path) -> dict[str, Any]:
             for window in row["metric_windows"].values()
         )
     )
+    offload_counter_pipeline_emitted = (
+        store_window["bytes"].get("after_series_emitted") is True
+        and store_window["time_seconds"].get("after_series_emitted") is True
+        and all(
+            row["metric_windows"][name].get("after_series_emitted") is True
+            for row in replay_rows
+            for name in ("load_bytes", "load_time_seconds")
+        )
+    )
     validity_checks = {
         "runtime-contract": ready_contract,
         "modal-app-identity": modal_app is not None,
@@ -308,6 +331,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "prompt-token-contract": prompt_contract_passed,
         "evidence-windows": evidence_windows_valid,
         "allocation-counter-window": allocation_window["valid"],
+        "offload-counter-pipeline": offload_counter_pipeline_emitted,
         "telemetry-contiguous": telemetry_contiguous,
         "telemetry-errors": metric_summary["samples_with_errors"] == 0,
         "memory-limit": memory_minimum
@@ -332,8 +356,7 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "gpu-time-cap": gpu_upper_bound_seconds
         <= config["cost"]["maximum_gpu_seconds_per_lifecycle"],
         "gpu-watchdog-not-triggered": gpu_window.get("watchdog_triggered") is False,
-        "gpu-cost-cap": gpu_cost_usd
-        <= config["cost"]["maximum_gpu_usd_per_lifecycle"],
+        "gpu-cost-cap": gpu_cost_usd <= config["cost"]["maximum_gpu_usd_per_lifecycle"],
         "memory-peak": memory_peak is not None
         and memory_peak <= config["maximum_memory_peak_bytes"],
     }
@@ -373,7 +396,10 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "maximum_metric_gap_seconds_observed": maximum_gap,
         "metric_sample_count": metric_summary["sample_count"],
         "metric_samples_with_errors": metric_summary["samples_with_errors"],
-        "allocation_failure_counter_emitted": allocation_window["valid"],
+        "allocation_failure_counter_emitted": bool(
+            allocation_window.get("before_series_emitted")
+            or allocation_window.get("after_series_emitted")
+        ),
         "allocation_failure_window": allocation_window,
         "allocation_failures_observed": allocation_failures,
         "gpu_window": gpu_window,

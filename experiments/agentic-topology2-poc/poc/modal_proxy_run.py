@@ -54,6 +54,10 @@ def main() -> None:
             TOPOLOGY2_INFERENCE_URL=args.endpoint,
             TOPOLOGY2_RESULTS_DIR=str(args.output_dir),
         )
+        if args.arm == "cpu-offload-tier-validation":
+            environment["TOPOLOGY2_FUNCTION_TIMEOUT_SECONDS"] = str(
+                config["cost"]["maximum_gpu_seconds_per_lifecycle"]
+            )
         root = Path(__file__).parents[1]
         command = ["bash", str(root / "scripts/modal-runtime.sh")]
         if args.arm == "cpu-offload-screening":

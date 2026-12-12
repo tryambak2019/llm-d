@@ -333,13 +333,18 @@ case "${1:-}" in
     output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/modal-kv-tier-validation-${lifecycle_index}-$run_id}"
     mkdir -p "$output_dir"
     cp "$kv_tier_validation_config" "$output_dir/kv-tier-validation-config.json"
-    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" PYTHONPATH=. \
+    tier_function_timeout="$(jq -r .cost.maximum_gpu_seconds_per_lifecycle \
+      "$kv_tier_validation_config")"
+    (cd "$root" && TOPOLOGY2_MODAL_IMAGE="$runtime_image" \
+      TOPOLOGY2_FUNCTION_TIMEOUT_SECONDS="$tier_function_timeout" PYTHONPATH=. \
       python3 -m poc.modal_preflight --require-live \
       --output "$output_dir/config.json")
     function_ref="$modal_app_name/serve_topology1_offload_24g"
     "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
     "${modal[@]}" function info "$function_ref" --json \
       > "$output_dir/modal-function-info.json"
+    function_id="$(jq -er '.object_id | select(startswith("fu-"))' \
+      "$output_dir/modal-function-info.json")"
     (cd "$root" && PYTHONPATH=. python3 -m poc.kv_tier_runtime_preflight \
       --function-info "$output_dir/modal-function-info.json" \
       --output "$output_dir/deployment-preflight.json")
@@ -352,6 +357,18 @@ case "${1:-}" in
     gpu_started_iso=""
     watchdog_pid=0
     cleanup_done=0
+    export_provider_evidence() {
+      local output_path="$1"
+      local error_path="$2"
+      shift 2
+      for _ in {1..3}; do
+        if "${modal[@]}" "$@" > "$output_path" 2> "$error_path"; then
+          return 0
+        fi
+        sleep 2
+      done
+      return 0
+    }
     cleanup() {
       if [[ "$cleanup_done" == 1 ]]; then
         return
@@ -391,25 +408,30 @@ case "${1:-}" in
           --argjson watchdog_triggered "$watchdog_triggered" \
           '{schema_version: 1, basis: "client wall-clock from request that triggers GPU allocation through app-stop completion, rounded up one second", started_at: $started_at, stopped_at: $stopped_at, started_epoch: $started_epoch, stopped_epoch: $stopped_epoch, upper_bound_seconds: (1 + $stopped_epoch - $started_epoch), app_stop_status: $stop_status, watchdog_triggered: $watchdog_triggered}' \
           > "$output_dir/gpu-window.json"
-        "${modal[@]}" function calls "$function_ref" \
-          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
-          > "$output_dir/modal-function-calls.json" 2> "$output_dir/modal-function-calls.err" || true
-        "${modal[@]}" function stats "$function_ref" \
-          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
-          > "$output_dir/modal-function-stats.json" 2> "$output_dir/modal-function-stats.err" || true
-        "${modal[@]}" function metrics "$function_ref" \
+        export_provider_evidence \
+          "$output_dir/modal-function-calls.json" \
+          "$output_dir/modal-function-calls.err" \
+          function calls "$function_id" \
+          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json
+        export_provider_evidence \
+          "$output_dir/modal-function-stats.json" \
+          "$output_dir/modal-function-stats.err" \
+          function stats "$function_id" \
+          --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json
+        export_provider_evidence \
+          "$output_dir/modal-function-metrics.json" \
+          "$output_dir/modal-function-metrics.err" \
+          function metrics "$function_id" \
           --group containers --group cpu --group memory --group gpu \
           --since "$gpu_started_iso" --until "$gpu_stopped_iso" \
-          --bucket-size 1m --json \
-          > "$output_dir/modal-function-metrics.json" 2> "$output_dir/modal-function-metrics.err" || true
+          --bucket-size 1m --json
       fi
       return "$stop_status"
     }
     trap cleanup EXIT
     gpu_started_epoch="$(date -u +%s)"
     gpu_started_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    maximum_gpu_seconds="$(jq -r .cost.maximum_gpu_seconds_per_lifecycle \
-      "$kv_tier_validation_config")"
+    maximum_gpu_seconds="$tier_function_timeout"
     (
       sleep "$maximum_gpu_seconds"
       touch "$output_dir/gpu-watchdog-triggered"

@@ -116,6 +116,27 @@ class LiveConfigTest(unittest.TestCase):
         self.assertIn("def serve_topology1_cpu()", modal_source)
         self.assertIn("KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600", modal_source)
         self.assertIn("timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS", modal_source)
+        self.assertIn("memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB)", modal_source)
+
+    def test_tier_validation_public_config_attests_600_second_timeout(self):
+        with patch.dict(
+            "os.environ", {"TOPOLOGY2_FUNCTION_TIMEOUT_SECONDS": "600"}, clear=False
+        ):
+            config = public_config("https://example.modal.run/v1/completions")
+        self.assertEqual(config["modal"]["function_timeout_seconds"], 600)
+
+    def test_tier_runner_defines_timeout_before_using_it(self):
+        script = (Path(__file__).parents[1] / "scripts" / "modal-runtime.sh").read_text(
+            encoding="utf-8"
+        )
+        tier_branch = script.split("run-kv-tier-validation)", 1)[1]
+        definition = tier_branch.index('tier_function_timeout="$(jq')
+        preflight_use = tier_branch.index(
+            'TOPOLOGY2_FUNCTION_TIMEOUT_SECONDS="$tier_function_timeout"'
+        )
+        watchdog_use = tier_branch.index('maximum_gpu_seconds="$tier_function_timeout"')
+        self.assertLess(definition, preflight_use)
+        self.assertLess(definition, watchdog_use)
 
     def test_cpu_vllm_command_omits_gpu_only_metrics(self):
         experiment_root = Path(__file__).parents[1]

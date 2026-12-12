@@ -12,14 +12,9 @@ from urllib.parse import urlsplit, urlunsplit
 from .kv_tier_validation_config import load_kv_tier_validation_config
 from .metric_evidence import load_json_events, load_metric_samples
 
-
-REQUIRED_COUNTERS = (
+REQUIRED_PREFLIGHT_METRICS = (
     "vllm:external_prefix_cache_hits_total",
-    "vllm:kv_offload_allocation_failure_total",
-    "vllm:kv_offload_load_bytes_total",
-    "vllm:kv_offload_load_time_total",
-    "vllm:kv_offload_store_bytes_total",
-    "vllm:kv_offload_store_time_total",
+    "vllm:kv_offload_cpu_cache_usage_perc",
 )
 
 
@@ -48,13 +43,14 @@ def validate_deployment(function_info: dict[str, Any], endpoint: str) -> list[st
         if isinstance(value, str) and value.startswith("https://")
     ]
     if _endpoint_root(endpoint) not in urls:
-        errors.append("configured endpoint is not exposed by serve_topology1_offload_24g")
+        errors.append(
+            "configured endpoint is not exposed by serve_topology1_offload_24g"
+        )
     serialized = json.dumps(function_info, sort_keys=True)
     if "L4" not in serialized:
         errors.append("deployed function metadata does not attest an L4")
     if not any(
-        isinstance(value, int) and value in {49_152, 48 * 1024**3}
-        for value in values
+        isinstance(value, int) and value in {49_152, 48 * 1024**3} for value in values
     ):
         errors.append("deployed function metadata does not attest 49,152 MiB memory")
     return errors
@@ -63,7 +59,9 @@ def validate_deployment(function_info: dict[str, Any], endpoint: str) -> list[st
 def validate_runtime(log_path: Path) -> tuple[list[str], dict[str, Any]]:
     config = load_kv_tier_validation_config()
     events = load_json_events(log_path)
-    ready = [event for event in events if event.get("event") == "topology1_endpoint_ready"]
+    ready = [
+        event for event in events if event.get("event") == "topology1_endpoint_ready"
+    ]
     samples = load_metric_samples(log_path)
     errors: list[str] = []
     if len(ready) != 1:
@@ -81,9 +79,7 @@ def validate_runtime(log_path: Path) -> tuple[list[str], dict[str, Any]]:
         "kv_offload_bytes": config["cpu_offload_bytes"],
         "modal_memory_bytes": config["modal_memory_bytes"],
         "metrics_sample_seconds": config["metrics_sample_seconds"],
-        "function_timeout_seconds": config["cost"][
-            "maximum_gpu_seconds_per_lifecycle"
-        ],
+        "function_timeout_seconds": config["cost"]["maximum_gpu_seconds_per_lifecycle"],
     }
     for name, value in expected.items():
         if event.get(name) != value:
@@ -102,14 +98,16 @@ def validate_runtime(log_path: Path) -> tuple[list[str], dict[str, Any]]:
         for sample in samples
         for name in (sample.get("vllm") or {})
     }
-    missing = sorted(set(REQUIRED_COUNTERS) - emitted)
+    missing = sorted(set(REQUIRED_PREFLIGHT_METRICS) - emitted)
     if missing:
-        errors.append("required vLLM counters missing: " + ", ".join(missing))
+        errors.append("required preflight vLLM metrics missing: " + ", ".join(missing))
     memory_limits = {
         sample.get("memory", {}).get("cgroup_memory_max_bytes") for sample in samples
     }
     if memory_limits != {float(config["modal_memory_bytes"])}:
-        errors.append(f"cgroup memory limit mismatch: {sorted(str(v) for v in memory_limits)}")
+        errors.append(
+            f"cgroup memory limit mismatch: {sorted(str(v) for v in memory_limits)}"
+        )
     function_ids = sorted(
         {
             event.get("modal_function_id")
@@ -118,11 +116,7 @@ def validate_runtime(log_path: Path) -> tuple[list[str], dict[str, Any]]:
         }
     )
     task_ids = sorted(
-        {
-            event.get("modal_task_id")
-            for event in ready
-            if event.get("modal_task_id")
-        }
+        {event.get("modal_task_id") for event in ready if event.get("modal_task_id")}
     )
     if len(function_ids) != 1 or len(task_ids) != 1:
         errors.append("preflight did not resolve exactly one function and container")
@@ -133,7 +127,7 @@ def validate_runtime(log_path: Path) -> tuple[list[str], dict[str, Any]]:
         "expected_runtime": expected,
         "endpoint_ready_event": event,
         "metric_samples": len(samples),
-        "required_counters": list(REQUIRED_COUNTERS),
+        "required_preflight_metrics": list(REQUIRED_PREFLIGHT_METRICS),
         "emitted_metric_families": sorted(emitted),
         "modal_function_ids": function_ids,
         "modal_task_ids": task_ids,
@@ -153,7 +147,9 @@ def main() -> None:
         parser.error("provide exactly one of --function-info or --log")
     if args.function_info:
         endpoint = os.environ.get("TOPOLOGY2_INFERENCE_URL", "")
-        errors = validate_deployment(json.loads(args.function_info.read_text()), endpoint)
+        errors = validate_deployment(
+            json.loads(args.function_info.read_text()), endpoint
+        )
         evidence = {
             "schema_version": 1,
             "status": "passed" if not errors else "failed",

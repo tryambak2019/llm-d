@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from poc.kv_tier_runtime_preflight import (
-    REQUIRED_COUNTERS,
+    REQUIRED_PREFLIGHT_METRICS,
     validate_deployment,
     validate_runtime,
 )
@@ -22,9 +22,7 @@ class KvTierRuntimePreflightTest(unittest.TestCase):
         }
         self.assertEqual(validate_deployment(info, endpoint), [])
         self.assertTrue(
-            validate_deployment(
-                info, "https://example--wrong.modal.run/v1/completions"
-            )
+            validate_deployment(info, "https://example--wrong.modal.run/v1/completions")
         )
 
     def test_runtime_requires_exact_identity_and_metric_families(self):
@@ -53,11 +51,9 @@ class KvTierRuntimePreflightTest(unittest.TestCase):
             "event": "topology2_metric_sample",
             "wall_time": 1.0,
             "monotonic_ns": 1,
-            "vllm": {name: 0.0 for name in REQUIRED_COUNTERS},
+            "vllm": {name: 0.0 for name in REQUIRED_PREFLIGHT_METRICS},
             "gpu": {"memory_used_mib": 1.0},
-            "memory": {
-                "cgroup_memory_max_bytes": float(config["modal_memory_bytes"])
-            },
+            "memory": {"cgroup_memory_max_bytes": float(config["modal_memory_bytes"])},
             "errors": [],
         }
         with tempfile.TemporaryDirectory() as directory:

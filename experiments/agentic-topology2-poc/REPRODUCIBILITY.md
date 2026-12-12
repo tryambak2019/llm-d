@@ -143,14 +143,16 @@ bind the supplied endpoint to `serve_topology1_offload_24g` and attest the L4
 and 49,152 MiB allocation. The first authenticated warm-up is the only allowed
 pre-study GPU request. Its Function-scoped log must then attest the exact image,
 model revision, vLLM 0.31.0, NVIDIA identity, 24 GiB connector configuration,
-48 GiB cgroup limit, sampler interval, and every counter consumed by the
-report. A mismatch stops the App before the 29-request workload.
+48 GiB requested hard limit, sampler interval, external-hit telemetry, and the
+CPU-offload gauge. Store/load counters are lazy labeled series and are required
+after the corresponding seed/replay phases, not before them. A mismatch stops
+the App before the 29-request workload.
 
 Each evidence directory retains:
 
 - deployment and runtime preflight JSON;
-- Modal App and Function metadata plus Function calls, stats, and provider
-  resource metrics;
+- Modal App and Function metadata plus Function-ID-addressed calls, stats, and
+  provider resource metrics;
 - Function-scoped streamed and tail logs with Function and container IDs;
 - redacted warm-up and all 29 request records with server-reported usage;
 - vLLM, NVIDIA, cgroup-memory, and process-tree RSS time series;
@@ -169,6 +171,12 @@ The Function timeout and an independent local stop watchdog are both set to the
 600-second lifecycle ceiling. Modal documents Function timeout enforcement as
 potentially a few seconds late, so a watchdog trigger is itself a failed
 lifecycle rather than acceptable evidence at the boundary.
+
+The strict memory gate requires cgroup `memory.peak`; Modal provider averages
+and p50/p90/p99 memory statistics are diagnostic only. The excluded live
+preflight did not expose a readable cgroup memory controller. Another paid
+lifecycle is blocked until a true container maximum is available or the
+experiment contract is explicitly weakened.
 
 ## Results that still require changes or additional integration
 

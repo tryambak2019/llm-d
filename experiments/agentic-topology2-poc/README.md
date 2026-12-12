@@ -422,9 +422,10 @@ Before the 29-request workload, the harness queries Modal's deployed Function
 metadata and requires the configured URL to belong to
 `serve_topology1_offload_24g`. One authenticated warm-up then triggers the only
 GPU container. The harness requires an exact runtime attestation for the signed
-image digest, model revision, vLLM 0.31.0, L4 identity, 48 GiB cgroup limit,
-24 GiB connector, one-second sampler, and every counter used by the report.
-Failure stops the app before seed or pressure traffic begins.
+image digest, model revision, vLLM 0.31.0, L4 identity, 48 GiB requested hard
+limit, 24 GiB connector, one-second sampler, external-hit telemetry, and the
+CPU-offload gauge. Lazy store/load series are validated after the operation
+that creates them. Failure stops the app before seed or pressure traffic begins.
 
 Logs are scoped to that Function and retain Function and container IDs. The
 evidence bundle also includes Modal Function info, calls, stats, provider CPU,
@@ -435,7 +436,12 @@ the conservative client wall-clock interval from the request that can allocate
 the GPU through successful `modal app stop`, not merely study execution time.
 Provider statistics are best-effort and may be delayed; first-party logs and
 cgroup/vLLM samples are the validity source, while provider exports are retained
-for RCA and later billing reconciliation.
+for RCA and later billing reconciliation. Exports use the immutable Function ID
+captured before allocation, so they remain addressable after App stop.
+
+Modal provider memory averages and percentiles are not a substitute for the
+strict cgroup `memory.peak` maximum. Do not start another paid lifecycle unless
+the runtime exposes that maximum or the 44 GiB contract is explicitly revised.
 
 The Modal deployment exposes `serve_topology1_offload_24g`. Deploy a fresh app
 lifecycle before each run, then use the disposable-token wrapper:

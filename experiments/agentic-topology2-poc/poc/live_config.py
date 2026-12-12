@@ -29,7 +29,12 @@ def public_config(endpoint: str = "") -> dict[str, Any]:
             "min_containers": CONTRACT["min_containers"],
             "proxy_auth_required": CONTRACT["proxy_auth_required"],
             "scaledown_window_seconds": CONTRACT["scaledown_window_seconds"],
-            "function_timeout_seconds": CONTRACT["function_timeout_seconds"],
+            "function_timeout_seconds": int(
+                os.environ.get(
+                    "TOPOLOGY2_FUNCTION_TIMEOUT_SECONDS",
+                    str(CONTRACT["function_timeout_seconds"]),
+                )
+            ),
             "startup_timeout_seconds": CONTRACT["startup_timeout_seconds"],
         },
         "inference": {

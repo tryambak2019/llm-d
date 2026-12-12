@@ -425,12 +425,11 @@ def _process_tree_rss_bytes(root_pid: int) -> tuple[int, int]:
     )
 
 
-def _memory_sample() -> dict[str, float]:
+def _cgroup_memory_sample() -> dict[str, float]:
     cgroup_version, files = _cgroup_memory_files()
     memory_max = files["maximum"].read_text(encoding="utf-8").strip()
     if memory_max == "max":
         raise ValueError("memory.max is unbounded")
-    process_tree_rss, process_count = _process_tree_rss_bytes(os.getpid())
     return {
         "cgroup_memory_current_bytes": float(
             files["current"].read_text(encoding="utf-8").strip()
@@ -440,6 +439,12 @@ def _memory_sample() -> dict[str, float]:
             files["peak"].read_text(encoding="utf-8").strip()
         ),
         "cgroup_version": float(cgroup_version),
+    }
+
+
+def _process_memory_sample() -> dict[str, float]:
+    process_tree_rss, process_count = _process_tree_rss_bytes(os.getpid())
+    return {
         "process_tree_rss_bytes": float(process_tree_rss),
         "process_tree_process_count": float(process_count),
     }
@@ -477,11 +482,15 @@ class _MetricsSampler:
             except (OSError, subprocess.SubprocessError, ValueError) as error:
                 gpu = {}
                 errors.append(f"gpu:{type(error).__name__}")
+            memory = {}
             try:
-                memory = _memory_sample()
+                memory.update(_process_memory_sample())
             except (OSError, RuntimeError, ValueError) as error:
-                memory = {}
-                errors.append(f"memory:{type(error).__name__}")
+                errors.append(f"process_memory:{type(error).__name__}")
+            try:
+                memory.update(_cgroup_memory_sample())
+            except (OSError, RuntimeError, ValueError) as error:
+                errors.append(f"cgroup_memory:{type(error).__name__}")
             print(
                 json.dumps(
                     {
@@ -746,7 +755,14 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
                     if kv_offload_bytes == KV_TIER_VALIDATION_OFFLOAD_BYTES
                     else LIVE_CONFIG["function_timeout_seconds"]
                 ),
-                "live_config": LIVE_CONFIG,
+                "live_config": LIVE_CONFIG
+                | {
+                    "function_timeout_seconds": (
+                        KV_TIER_VALIDATION_TIMEOUT_SECONDS
+                        if kv_offload_bytes == KV_TIER_VALIDATION_OFFLOAD_BYTES
+                        else LIVE_CONFIG["function_timeout_seconds"]
+                    )
+                },
                 "run_dir": str(run_dir),
             },
             sort_keys=True,
@@ -831,7 +847,7 @@ def serve_topology1_offload() -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=MODAL_MEMORY_MIB,
+    memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS,
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
