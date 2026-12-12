@@ -54,10 +54,12 @@ class ToolActorService:
         actor_name: str,
         actor_uid: str,
         actor_generation: int,
+        session_epoch: int = 1,
     ) -> None:
         if (
             not all((tenant_id, session_id, actor_name, actor_uid))
             or actor_generation < 1
+            or session_epoch < 1
         ):
             raise ValueError(
                 "tenant, session, actor, and positive generation are required"
@@ -73,6 +75,7 @@ class ToolActorService:
         self.actor_name = actor_name
         self.actor_uid = actor_uid
         self.actor_generation = actor_generation
+        self.session_epoch = session_epoch
         with self._connection:
             self._connection.execute(
                 """
@@ -87,6 +90,20 @@ class ToolActorService:
                 )
                 """
             )
+            rows = self._connection.execute(
+                "SELECT idempotency_key FROM operations"
+            ).fetchall()
+            for row in rows:
+                legacy = json.loads(row["idempotency_key"])
+                if isinstance(legacy, list) and len(legacy) == 5:
+                    migrated = legacy[:2] + [self.session_epoch] + legacy[2:]
+                    self._connection.execute(
+                        "UPDATE operations SET idempotency_key=? WHERE idempotency_key=?",
+                        (
+                            json.dumps(migrated, separators=(",", ":")),
+                            row["idempotency_key"],
+                        ),
+                    )
             self._connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS state (
@@ -145,7 +162,10 @@ class ToolActorService:
                     **self._event_identity(body),
                     tool_name=tool_name,
                 )
-                return result | {"duplicate": True}
+                return result | {
+                    "session_epoch": self.session_epoch,
+                    "duplicate": True,
+                }
 
             try:
                 self._connection.execute("BEGIN IMMEDIATE")
@@ -168,8 +188,9 @@ class ToolActorService:
                     "actor_name": self.actor_name,
                     "actor_uid": self.actor_uid,
                     "actor_generation": self.actor_generation,
-                    "turn_id": identity[2],
-                    "tool_call_id": identity[3],
+                    "session_epoch": self.session_epoch,
+                    "turn_id": identity[3],
+                    "tool_call_id": identity[4],
                     "duplicate": False,
                 }
                 self._connection.execute(
@@ -227,12 +248,13 @@ class ToolActorService:
 
     def _validate_identity(
         self, body: dict[str, Any]
-    ) -> tuple[str, str, str, str, int]:
+    ) -> tuple[str, str, int, str, str, int]:
         tenant = str(body.get("tenant_id", ""))
         session = str(body.get("agent_session_id", ""))
         actor = str(body.get("actor_name", ""))
         actor_uid = str(body.get("actor_uid", ""))
         generation = int(body.get("actor_generation", 0))
+        session_epoch = int(body.get("session_epoch", 0))
         turn_id = str(body.get("turn_id", ""))
         tool_call_id = str(body.get("tool_call_id", ""))
         if not turn_id or not tool_call_id:
@@ -247,7 +269,9 @@ class ToolActorService:
             raise RoutingError("session-to-actor mapping mismatch")
         if generation != self.actor_generation:
             raise RoutingError("stale actor generation")
-        return tenant, session, turn_id, tool_call_id, generation
+        if session_epoch != self.session_epoch:
+            raise RoutingError("stale session epoch")
+        return tenant, session, session_epoch, turn_id, tool_call_id, generation
 
     def _event_identity(self, body: dict[str, Any]) -> dict[str, Any]:
         return {
@@ -256,6 +280,7 @@ class ToolActorService:
             "actor_name": body.get("actor_name"),
             "actor_uid": body.get("actor_uid"),
             "actor_generation": body.get("actor_generation"),
+            "session_epoch": body.get("session_epoch"),
             "turn_id": body.get("turn_id"),
             "tool_call_id": body.get("tool_call_id"),
             "attempt": body.get("attempt", 1),

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from poc.external_loop import ExternalLoop, SessionClosed, StaleMapping, UnknownSession
 from poc.httpjson import HTTPStatusError, request_json
+from poc.protocol import InferenceResponse, ScriptedToolInference, ToolCall
 from poc.tool_actor import ToolActorService, make_server
 
 
@@ -108,6 +109,46 @@ class Topology2ProtocolTest(unittest.TestCase):
             self.actor.operation_counts(),
             {"operations": 0, "effects": 0, "attempts": 0},
         )
+
+    def test_model_tool_call_causes_dispatch_and_continuation(self):
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, ScriptedToolInference())
+        self.loop.register_session(
+            "tenant-a", "session-1", "actor-1", "uid-1", 1, self.actor_url
+        )
+        result = self.loop.run_tool_turn(
+            "tenant-a", "session-1", "store this", "causal-turn"
+        )
+        history = self.loop.read_history("tenant-a", "session-1")
+        self.assertEqual(
+            [item["role"] for item in history],
+            ["user", "assistant_tool_call", "tool", "assistant"],
+        )
+        self.assertEqual(result["tool_result"]["value"], "value-1")
+        self.assertTrue(result["output"].startswith("stored:session-1"))
+        self.assertEqual(self.actor.operation_counts()["effects"], 1)
+
+    def test_malformed_model_tool_call_is_rejected_before_dispatch(self):
+        def malformed(*_):
+            return InferenceResponse(
+                tool_calls=(ToolCall("bad", "state_put", {"key": "only"}),)
+            )
+
+        self.loop.close()
+        self.loop = ExternalLoop(self.loop_database, malformed)
+        self.loop.register_session(
+            "tenant-a", "session-1", "actor-1", "uid-1", 1, self.actor_url
+        )
+        with self.assertRaises(ValueError):
+            self.loop.run_tool_turn(
+                "tenant-a", "session-1", "malformed", "invalid-turn"
+            )
+        self.assertEqual(self.actor.operation_counts()["attempts"], 0)
+
+    def test_stale_session_epoch_is_rejected_before_dispatch(self):
+        with self.assertRaises(StaleMapping):
+            self.tool("put-epoch", expected_session_epoch=0)
+        self.assertEqual(self.actor.operation_counts()["attempts"], 0)
 
     def test_state_survives_actor_process_restart(self):
         written = self.tool("put-1", arguments={"key": "name", "value": "Ada"})

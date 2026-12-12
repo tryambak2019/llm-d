@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import uuid
@@ -11,6 +12,12 @@ from typing import Any, ClassVar
 
 from .events import emit
 from .httpjson import request_json
+from .protocol import (
+    TOOL_RESULT_PREFIX,
+    InferenceResponse,
+    require_final_text,
+    require_single_tool_call,
+)
 
 
 class UnknownSession(LookupError):
@@ -25,7 +32,7 @@ class StaleMapping(RuntimeError):
     pass
 
 
-InferenceFunction = Callable[[str, str, str, str], str]
+InferenceFunction = Callable[[str, str, str, str], str | InferenceResponse]
 
 
 def deterministic_inference(
@@ -52,7 +59,7 @@ class ExternalLoop:
         self._connection.execute("PRAGMA synchronous=FULL")
         self._database_lock = threading.Lock()
         self._session_locks_lock = threading.Lock()
-        self._session_locks: dict[tuple[str, str], threading.Lock] = {}
+        self._session_locks: dict[tuple[str, str], threading.RLock] = {}
         self._inference = inference
         with self._connection:
             self._connection.execute(
@@ -63,12 +70,21 @@ class ExternalLoop:
                     actor_name TEXT NOT NULL,
                     actor_uid TEXT NOT NULL,
                     actor_generation INTEGER NOT NULL,
+                    session_epoch INTEGER NOT NULL DEFAULT 1,
                     actor_url TEXT NOT NULL,
                     status TEXT NOT NULL,
                     PRIMARY KEY(tenant_id, agent_session_id)
                 )
                 """
             )
+            columns = {
+                row[1]
+                for row in self._connection.execute("PRAGMA table_info(sessions)")
+            }
+            if "session_epoch" not in columns:
+                self._connection.execute(
+                    "ALTER TABLE sessions ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 1"
+                )
             self._connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS history (
@@ -93,19 +109,24 @@ class ExternalLoop:
         actor_uid: str,
         actor_generation: int,
         actor_url: str,
+        session_epoch: int = 1,
     ) -> None:
         if not all((tenant_id, session_id, actor_name, actor_uid, actor_url)):
             raise ValueError("complete tenant, session, actor, and URL are required")
-        if actor_generation < 1:
-            raise ValueError("actor generation must be positive")
+        if actor_generation < 1 or session_epoch < 1:
+            raise ValueError("actor generation and session epoch must be positive")
         with self._database_lock, self._connection:
             self._connection.execute(
                 """
-                INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, 'active')
+                INSERT INTO sessions(
+                    tenant_id, agent_session_id, actor_name, actor_uid,
+                    actor_generation, session_epoch, actor_url, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')
                 ON CONFLICT(tenant_id, agent_session_id) DO UPDATE SET
                     actor_name=excluded.actor_name,
                     actor_uid=excluded.actor_uid,
                     actor_generation=excluded.actor_generation,
+                    session_epoch=excluded.session_epoch,
                     actor_url=excluded.actor_url,
                     status='active'
                 """,
@@ -115,6 +136,7 @@ class ExternalLoop:
                     actor_name,
                     actor_uid,
                     actor_generation,
+                    session_epoch,
                     actor_url.rstrip("/"),
                 ),
             )
@@ -138,6 +160,7 @@ class ExternalLoop:
             actor_uid,
             actor_generation,
             actor_url,
+            current["session_epoch"],
         )
 
     def delete_session(self, tenant_id: str, session_id: str) -> None:
@@ -179,7 +202,9 @@ class ExternalLoop:
             turn_id=turn_id,
             inference_request_id=request_id,
         )
-        output = self._inference(tenant_id, session_id, request_id, prompt)
+        output = require_final_text(
+            self._inference(tenant_id, session_id, request_id, prompt)
+        )
         self._append_history(tenant_id, session_id, turn_id, "assistant", output)
         emit(
             "inference_completed",
@@ -201,6 +226,137 @@ class ExternalLoop:
             "request_id": request_id,
             "output": output,
             "actor_name": mapping["actor_name"],
+        }
+
+    def run_tool_turn(
+        self,
+        tenant_id: str,
+        session_id: str,
+        prompt: str,
+        turn_id: str | None = None,
+        *,
+        fault: str = "",
+        retry_connection_loss: bool = False,
+    ) -> dict[str, Any]:
+        """Run inference -> validated tool -> continuation as one causal turn."""
+        with self._session_lock(tenant_id, session_id):
+            return self._run_tool_turn(
+                tenant_id,
+                session_id,
+                prompt,
+                turn_id,
+                fault=fault,
+                retry_connection_loss=retry_connection_loss,
+            )
+
+    def _run_tool_turn(
+        self,
+        tenant_id: str,
+        session_id: str,
+        prompt: str,
+        turn_id: str | None,
+        *,
+        fault: str,
+        retry_connection_loss: bool,
+    ) -> dict[str, Any]:
+        mapping = self._resolve(tenant_id, session_id)
+        turn_id = turn_id or str(uuid.uuid4())
+        first_request_id = str(uuid.uuid4())
+        emit(
+            "turn_started",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            session_epoch=mapping["session_epoch"],
+            turn_id=turn_id,
+        )
+        self._append_history(tenant_id, session_id, turn_id, "user", prompt)
+        emit(
+            "inference_submitted",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            turn_id=turn_id,
+            inference_request_id=first_request_id,
+            inference_phase="tool-selection",
+        )
+        call = require_single_tool_call(
+            self._inference(tenant_id, session_id, first_request_id, prompt)
+        )
+        call_json = json.dumps(
+            {
+                "tool_call_id": call.tool_call_id,
+                "name": call.name,
+                "arguments": call.arguments,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        self._append_history(
+            tenant_id, session_id, turn_id, "assistant_tool_call", call_json
+        )
+        emit(
+            "model_tool_call_validated",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            session_epoch=mapping["session_epoch"],
+            turn_id=turn_id,
+            tool_call_id=call.tool_call_id,
+            inference_request_id=first_request_id,
+            tool_name=call.name,
+        )
+        tool_result = self.execute_tool(
+            tenant_id,
+            session_id,
+            turn_id,
+            call.tool_call_id,
+            call.name,
+            call.arguments,
+            expected_generation=mapping["actor_generation"],
+            expected_session_epoch=mapping["session_epoch"],
+            fault=fault,
+            retry_connection_loss=retry_connection_loss,
+        )
+        tool_json = json.dumps(tool_result, sort_keys=True, separators=(",", ":"))
+        self._append_history(tenant_id, session_id, turn_id, "tool", tool_json)
+        continuation_request_id = str(uuid.uuid4())
+        emit(
+            "inference_submitted",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            turn_id=turn_id,
+            inference_request_id=continuation_request_id,
+            inference_phase="continuation",
+            tool_call_id=call.tool_call_id,
+        )
+        output = require_final_text(
+            self._inference(
+                tenant_id,
+                session_id,
+                continuation_request_id,
+                TOOL_RESULT_PREFIX + tool_json,
+            )
+        )
+        self._append_history(tenant_id, session_id, turn_id, "assistant", output)
+        emit(
+            "turn_completed",
+            "external-loop",
+            tenant_id=tenant_id,
+            agent_session_id=session_id,
+            session_epoch=mapping["session_epoch"],
+            turn_id=turn_id,
+            tool_call_id=call.tool_call_id,
+            continuation_request_id=continuation_request_id,
+        )
+        return {
+            "turn_id": turn_id,
+            "tool_call_id": call.tool_call_id,
+            "first_request_id": first_request_id,
+            "continuation_request_id": continuation_request_id,
+            "tool_result": tool_result,
+            "output": output,
         }
 
     def read_history(self, tenant_id: str, session_id: str) -> list[dict[str, str]]:
@@ -232,6 +388,7 @@ class ExternalLoop:
         arguments: dict[str, Any],
         *,
         expected_generation: int | None = None,
+        expected_session_epoch: int | None = None,
         fault: str = "",
         retry_connection_loss: bool = False,
     ) -> dict[str, Any]:
@@ -245,12 +402,18 @@ class ExternalLoop:
                 and expected_generation != mapping["actor_generation"]
             ):
                 raise StaleMapping("caller used a stale actor generation")
+            if (
+                expected_session_epoch is not None
+                and expected_session_epoch != mapping["session_epoch"]
+            ):
+                raise StaleMapping("caller used a stale session epoch")
             payload = {
                 "tenant_id": tenant_id,
                 "agent_session_id": session_id,
                 "actor_name": mapping["actor_name"],
                 "actor_uid": mapping["actor_uid"],
                 "actor_generation": mapping["actor_generation"],
+                "session_epoch": mapping["session_epoch"],
                 "turn_id": turn_id,
                 "tool_call_id": tool_call_id,
                 "tool_name": tool_name,
@@ -323,10 +486,10 @@ class ExternalLoop:
                 (tenant_id, session_id, turn_id, role, content),
             )
 
-    def _session_lock(self, tenant_id: str, session_id: str) -> threading.Lock:
+    def _session_lock(self, tenant_id: str, session_id: str) -> threading.RLock:
         key = (tenant_id, session_id)
         with self._session_locks_lock:
-            return self._session_locks.setdefault(key, threading.Lock())
+            return self._session_locks.setdefault(key, threading.RLock())
 
     @staticmethod
     def _event_identity(payload: dict[str, Any]) -> dict[str, Any]:
@@ -338,6 +501,7 @@ class ExternalLoop:
                 "actor_name",
                 "actor_uid",
                 "actor_generation",
+                "session_epoch",
                 "turn_id",
                 "tool_call_id",
                 "attempt",

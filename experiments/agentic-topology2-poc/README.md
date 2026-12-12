@@ -21,9 +21,13 @@ actor. The actor image contains no model client or model credential.
    actors validates identity mapping, external history, serialized stateful
    tools, durable results, duplicate replay, and injected reply loss. This stage
    has no Agent Substrate lifecycle and no LLM.
-2. **Substrate gate:** the same workload runs through five real suspended actors
+2. **Causal gate:** typed scripted inference emits a tool call, the external
+   loop validates and dispatches it, and a second inference request consumes the
+   durable result. This stage proves the missing control-flow edge without
+   claiming that the scripted producer is an LLM.
+3. **Substrate gate:** the same workload runs through five real suspended actors
    and measures authoritative lifecycle transitions.
-3. **Conditional live inference:** after both local gates pass, the external
+4. **Conditional live inference:** after the local gates pass, the external
    loop may use the existing authenticated Envoy -> llm-d EPP -> vLLM Modal
    route. Modal is never launched by GitHub Actions.
 
@@ -36,19 +40,25 @@ cd experiments/agentic-topology2-poc
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 PYTHONPATH=. python3 -m poc.protocol_gate \
   --output-dir artifacts/protocol-gate
+PYTHONPATH=. python3 -m poc.causal_gate \
+  --output-dir artifacts/causal-gate
 ```
 
-`protocol-gate.json` contains the assertions and `events.jsonl` contains the
-shared event vocabulary. The output explicitly labels this as deterministic
-protocol evidence rather than Substrate or LLM evidence.
+The gate JSON files contain the assertions and each `events.jsonl` contains the
+shared event vocabulary. The outputs explicitly label deterministic protocol
+evidence rather than Substrate or LLM evidence.
+
+`REPRODUCIBILITY.md` pins the source revisions, separates unchanged upstream
+capabilities from harness additions, and identifies the remaining component
+changes. That separation is the claim boundary for proposed pull requests.
 
 ## Durable effect model
 
-Each tool operation is keyed by tenant, session, turn, tool call, and actor
-generation. SQLite uses WAL mode, `synchronous=FULL`, and one transaction for
-the state mutation and replayable result. A duplicate with the same arguments
-returns the committed result. Reusing the key with different arguments is a
-conflict.
+Each tool operation is keyed by tenant, session, session epoch, turn, tool call,
+and actor generation. SQLite uses WAL mode, `synchronous=FULL`, and one
+transaction for the state mutation and replayable result. A duplicate with the
+same arguments returns the committed result. Reusing the key with different
+arguments is a conflict.
 
 The PoC supports `state_put` and `state_get`. It does not claim exactly-once
 execution for arbitrary shell commands.
