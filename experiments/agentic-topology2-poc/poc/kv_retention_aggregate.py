@@ -22,7 +22,15 @@ def build_boundary_report(point_dirs: list[Path]) -> dict[str, Any]:
             "independent_lifecycles": len(rows),
             "passes": sum(row["retention_point_passed"] for row in rows),
             "load_bytes": [row["connector_load_bytes_observed_total"] for row in rows],
-            "external_hits": [row["external_prefix_cache_hits_observed"] for row in rows],
+            "external_hits": [
+                row["external_prefix_cache_hits_observed"] for row in rows
+            ],
+            "fully_retained_replays": [
+                row.get("replay_requests_fully_retained") for row in rows
+            ],
+            "partially_retained_replays": [
+                row.get("replay_requests_partially_retained") for row in rows
+            ],
             "replay_ttft_median_seconds": [
                 row["replay_ttft_median_seconds"] for row in rows
             ],
@@ -56,13 +64,13 @@ def build_boundary_report(point_dirs: list[Path]) -> dict[str, Any]:
     )
     boundary_confirmed = lower is not None and upper is not None
     report = {
-        "schema_version": 1,
+        "schema_version": 2,
         "points": points,
         "confirmed_retained_session_lower_bound": lower,
         "confirmed_miss_session_upper_bound": upper,
         "boundary_confirmed": boundary_confirmed,
         "conclusion": (
-            f"useful retention is confirmed at {lower} session(s) and absent at "
+            f"complete retention is confirmed at {lower} session(s) and absent at "
             f"{upper} sessions under fixed 20-by-8K pressure; the untested exact "
             "transition lies between those points"
             if boundary_confirmed
@@ -70,6 +78,7 @@ def build_boundary_report(point_dirs: list[Path]) -> dict[str, Any]:
         ),
         "interpretation_limits": [
             "the result applies to the pinned model, L4, 20 GiB CPU tier, and pressure",
+            "partial-prefix evidence does not count as complete session retention",
             "untested session counts between the confirmed hit and miss are unresolved",
             "two lifecycles per boundary point are mechanism repeatability, not an SLO sample",
         ],

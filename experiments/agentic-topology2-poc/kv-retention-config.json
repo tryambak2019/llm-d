@@ -3,6 +3,8 @@
   "model": "Qwen/Qwen3-1.7B",
   "gpu": "L4",
   "session_context_tokens": 8192,
+  "kv_block_tokens": 64,
+  "kv_bytes_per_token": 114688,
   "maximum_prompt_token_error_fraction": 0.05,
   "session_count_points": [1, 4, 8, 12, 16],
   "independent_app_lifecycle_per_point": true,

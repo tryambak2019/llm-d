@@ -25,6 +25,10 @@ def validate_kv_retention_config(config: dict[str, Any]) -> list[str]:
         errors.append("retention sweep requires the pinned model on one L4")
     if config.get("session_context_tokens") != 8192:
         errors.append("session_context_tokens must be 8192")
+    if config.get("kv_block_tokens") != 64:
+        errors.append("kv_block_tokens must match the 64-token connector block")
+    if config.get("kv_bytes_per_token") != 114_688:
+        errors.append("kv_bytes_per_token must match the pinned model KV layout")
     if config.get("maximum_prompt_token_error_fraction") != 0.05:
         errors.append("prompt token error tolerance must be 5 percent")
     if config.get("session_count_points") != POINTS:
@@ -55,7 +59,7 @@ def validate_kv_retention_config(config: dict[str, Any]) -> list[str]:
     if not gates.get("require_external_hit"):
         errors.append("external hit evidence is required")
     if gates.get("require_all_seeded_replays_retained") is not True:
-        errors.append("every seeded replay must show retention")
+        errors.append("every seeded replay must show complete retention")
     if gates.get("maximum_allocation_failures") != 0:
         errors.append("allocation failures must remain zero")
     cost = config.get("cost") or {}

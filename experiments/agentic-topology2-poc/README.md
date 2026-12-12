@@ -298,9 +298,13 @@ string length is not accepted as evidence of token count.
 The first stage runs every point once. If a first miss appears, only that point
 and the preceding passing point receive a second independent lifecycle. This
 adaptive stop rule caps the complete screen at seven lifecycles. A point passes
-only when request-aligned metrics show CPU load bytes and external hits for
-every seeded replay, no such activity for the unseeded control, observed store
-bytes, zero request errors, and zero allocation failures.
+only when every seeded replay loads its complete cacheable prefix: the report
+derives the expected full-block token count from the server-reported prompt
+length and requires both that many external-hit tokens and the corresponding
+KV load bytes. Positive but incomplete evidence is classified as partial
+retention and fails the point. The gate also requires no load or hit activity
+for the unseeded control, observed store bytes, zero request errors, and zero
+allocation failures.
 
 Deploy the offload endpoint before each point, then use the disposable-token
 wrapper:

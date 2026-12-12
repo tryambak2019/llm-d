@@ -48,7 +48,9 @@ class PerformanceStudyTest(unittest.TestCase):
                         {
                             "session_count": count,
                             "retention_point_passed": passed,
-                            "connector_load_bytes_observed_total": 10 if passed else None,
+                            "connector_load_bytes_observed_total": 10
+                            if passed
+                            else None,
                             "external_prefix_cache_hits_observed": 1 if passed else 0,
                             "replay_ttft_median_seconds": 0.5 if passed else 1.0,
                             "replay_latency_median_seconds": 1.0 if passed else 1.5,
@@ -63,6 +65,7 @@ class PerformanceStudyTest(unittest.TestCase):
         self.assertTrue(report["boundary_confirmed"])
         self.assertEqual(report["confirmed_retained_session_lower_bound"], 1)
         self.assertEqual(report["confirmed_miss_session_upper_bound"], 4)
+        self.assertIn("complete retention", report["conclusion"])
 
     def test_kv_retention_contract_is_isolated_adaptive_and_bounded(self):
         config = load_kv_retention_config()
@@ -80,12 +83,11 @@ class PerformanceStudyTest(unittest.TestCase):
         invalid = json.loads(json.dumps(config))
         invalid["gates"]["require_all_seeded_replays_retained"] = False
         self.assertTrue(validate_kv_retention_config(invalid))
-        self.assertEqual(
-            retention_prompt(128, 4, 1), retention_prompt(128, 4, 1)
-        )
-        self.assertNotEqual(
-            retention_prompt(128, 4, 1), retention_prompt(128, 4, 2)
-        )
+        invalid = json.loads(json.dumps(config))
+        invalid["kv_bytes_per_token"] = 1
+        self.assertTrue(validate_kv_retention_config(invalid))
+        self.assertEqual(retention_prompt(128, 4, 1), retention_prompt(128, 4, 1))
+        self.assertNotEqual(retention_prompt(128, 4, 1), retention_prompt(128, 4, 2))
 
     def test_kv_retention_report_requires_request_aligned_promotion(self):
         study = {
@@ -107,14 +109,16 @@ class PerformanceStudyTest(unittest.TestCase):
                     "error_type": None,
                     "ttft_seconds": 0.2,
                     "latency_seconds": 0.5,
+                    "usage": {"prompt_tokens": 8191},
                 }
             ],
         }
+        complete_load_bytes = 8128 * 114_688
         samples = [
             (9, 0, 0),
             (13, 0, 0),
             (14, 0, 0),
-            (18, 800, 64),
+            (18, complete_load_bytes, 8128),
         ]
         metric_rows = [
             {
@@ -143,13 +147,13 @@ class PerformanceStudyTest(unittest.TestCase):
                 },
                 "vllm:kv_offload_load_bytes_total": {
                     "minimum": 0,
-                    "maximum": 800,
-                    "mean": 200,
+                    "maximum": complete_load_bytes,
+                    "mean": complete_load_bytes / 4,
                 },
                 "vllm:external_prefix_cache_hits_total": {
                     "minimum": 0,
-                    "maximum": 64,
-                    "mean": 16,
+                    "maximum": 8128,
+                    "mean": 2032,
                 },
             },
         }
@@ -167,6 +171,102 @@ class PerformanceStudyTest(unittest.TestCase):
         self.assertTrue(report["retention_point_passed"])
         self.assertTrue(report["negative_control_miss"])
         self.assertEqual(report["replay_requests_with_load_bytes"], 1)
+        self.assertEqual(report["replay_requests_fully_retained"], 1)
+        self.assertEqual(report["replays"][0]["retention_status"], "complete")
+        self.assertEqual(
+            report["replays"][0]["expected_complete_load_bytes"],
+            complete_load_bytes,
+        )
+
+    def test_kv_retention_report_rejects_partial_prefix_as_complete(self):
+        study = {
+            "model": "Qwen/Qwen3-1.7B",
+            "gpu": "L4",
+            "session_count": 1,
+            "elapsed_seconds": 20,
+            "seed_prompt_tokens": [8191],
+            "pressure_prompt_tokens": [8192] * 20,
+            "control": {
+                "started_epoch": 10,
+                "completed_epoch": 11,
+                "error_type": None,
+            },
+            "replays": [
+                {
+                    "started_epoch": 15,
+                    "completed_epoch": 16,
+                    "error_type": None,
+                    "ttft_seconds": 0.2,
+                    "latency_seconds": 0.5,
+                    "usage": {"prompt_tokens": 8191},
+                }
+            ],
+        }
+        partial_hits = 7040
+        partial_load_bytes = partial_hits * 114_688
+        samples = [
+            (9, 0, 0),
+            (13, 0, 0),
+            (14, 0, 0),
+            (18, partial_load_bytes, partial_hits),
+        ]
+        metric_rows = [
+            {
+                "schema_version": 1,
+                "wall_time": wall_time,
+                "monotonic_ns": wall_time,
+                "errors": [],
+                "metrics": {
+                    "vllm:kv_offload_load_bytes_total": load_bytes,
+                    "vllm:external_prefix_cache_hits_total": hits,
+                },
+            }
+            for wall_time, load_bytes, hits in samples
+        ]
+        metric_summary = {
+            "sample_count": len(metric_rows),
+            "samples_with_errors": 0,
+            "gpu": {
+                "utilization_gpu_percent": {"minimum": 0, "maximum": 100, "mean": 50}
+            },
+            "vllm": {
+                "vllm:kv_offload_store_bytes_total": {
+                    "minimum": 0,
+                    "maximum": 1600,
+                    "mean": 800,
+                },
+                "vllm:kv_offload_load_bytes_total": {
+                    "minimum": 0,
+                    "maximum": partial_load_bytes,
+                    "mean": partial_load_bytes / 4,
+                },
+                "vllm:external_prefix_cache_hits_total": {
+                    "minimum": 0,
+                    "maximum": partial_hits,
+                    "mean": partial_hits / 4,
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "metrics").mkdir()
+            (root / "kv-retention-study.json").write_text(json.dumps(study))
+            (root / "metrics/metric-summary.json").write_text(
+                json.dumps(metric_summary)
+            )
+            (root / "metrics/vllm-timeseries.jsonl").write_text(
+                "".join(json.dumps(row) + "\n" for row in metric_rows)
+            )
+            report = build_point_report(root)
+        self.assertFalse(report["retention_point_passed"])
+        self.assertEqual(report["replay_requests_with_load_bytes"], 1)
+        self.assertEqual(report["replay_requests_with_external_hits"], 1)
+        self.assertEqual(report["replay_requests_fully_retained"], 0)
+        self.assertEqual(report["replay_requests_partially_retained"], 1)
+        self.assertEqual(report["replays"][0]["retention_status"], "partial")
+        self.assertIn("replay-complete-load-bytes-missing", report["stop_reasons"])
+        self.assertIn("replay-complete-external-hit-missing", report["stop_reasons"])
+        self.assertIn("seeded-replay-incomplete-retention", report["stop_reasons"])
 
     def test_kv_screening_contract_is_balanced_and_bounded(self):
         config = load_kv_screening_config()
