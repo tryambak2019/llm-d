@@ -9,8 +9,34 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .httpjson import request_json
+from .httpjson import HTTPStatusError, request_json
 from .live_config import CONTRACT, public_config, validate_config
+
+AUTHORIZATION_ATTEMPTS = 16
+AUTHORIZATION_RETRY_SECONDS = 1.0
+
+
+def warmup_request(endpoint: str, headers: dict[str, str]) -> tuple[int, dict, int]:
+    for attempt in range(1, AUTHORIZATION_ATTEMPTS + 1):
+        try:
+            status, response = request_json(
+                "POST",
+                endpoint,
+                {
+                    "model": CONTRACT["model"],
+                    "prompt": "Reply with only: READY",
+                    "max_tokens": CONTRACT["max_tokens"],
+                    "temperature": CONTRACT["temperature"],
+                },
+                timeout=CONTRACT["inference_timeout_seconds"],
+                headers=headers,
+            )
+            return status, response, attempt
+        except HTTPStatusError as error:
+            if error.status != 401 or attempt == AUTHORIZATION_ATTEMPTS:
+                raise
+            time.sleep(AUTHORIZATION_RETRY_SECONDS)
+    raise AssertionError("authorization retry loop exhausted")
 
 
 def main() -> None:
@@ -23,17 +49,9 @@ def main() -> None:
         raise RuntimeError(f"live preflight failed: {errors}")
 
     started = time.monotonic()
-    status, response = request_json(
-        "POST",
+    status, response, authorization_attempts = warmup_request(
         endpoint,
         {
-            "model": CONTRACT["model"],
-            "prompt": "Reply with only: READY",
-            "max_tokens": CONTRACT["max_tokens"],
-            "temperature": CONTRACT["temperature"],
-        },
-        timeout=CONTRACT["inference_timeout_seconds"],
-        headers={
             "Modal-Key": os.environ["MODAL_KEY"],
             "Modal-Secret": os.environ["MODAL_SECRET"],
         },
@@ -47,6 +65,7 @@ def main() -> None:
         "completed_at": datetime.now(UTC).isoformat(),
         "http_status": status,
         "latency_seconds": round(time.monotonic() - started, 6),
+        "authorization_attempts": authorization_attempts,
         "completion_id": response.get("id"),
         "finish_reason": choices[0].get("finish_reason"),
         "usage": response.get("usage"),
