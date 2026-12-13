@@ -44,6 +44,40 @@ case "${1:-}" in
     (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
       "${modal[@]}" run "$modal_app::stage")
     ;;
+  probe-runtime)
+    run_id="$(date -u +%Y%m%d-%H%M%S)"
+    output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/modal-runtime-probe-$run_id}"
+    mkdir -p "$output_dir"
+    # This imports the exact pinned closure image into a 0.125-CPU/512-MiB
+    # Function. It does not attach a GPU, model Volume, or application Secret.
+    (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
+      "${modal[@]}" run "$modal_app::probe") \
+      > "$output_dir/modal-runtime-probe.log" 2>&1
+    python3 - "$output_dir/modal-runtime-probe.log" \
+      "$output_dir/modal-runtime-capabilities.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1])
+destination = Path(sys.argv[2])
+records = []
+for line in source.read_text(encoding="utf-8").splitlines():
+    try:
+        candidate = json.loads(line)
+    except json.JSONDecodeError:
+        continue
+    if (
+        isinstance(candidate, dict)
+        and candidate.get("event") == "topology2_modal_runtime_capability_probe"
+    ):
+        records.append(candidate)
+if len(records) != 1:
+    raise SystemExit(f"expected one structured capability record, found {len(records)}")
+destination.write_text(json.dumps(records[0], indent=2, sort_keys=True) + "\n")
+PY
+    printf 'Modal CPU runtime evidence saved to %s\n' "$output_dir"
+    ;;
   deploy)
     # First request can allocate a GPU; the endpoint scales back to zero.
     (cd "$repository_root" && LLMD_TOPOLOGY1_IMAGE="$runtime_image" \
@@ -467,7 +501,7 @@ case "${1:-}" in
     printf 'KV tier validation evidence saved to %s\n' "$output_dir"
     ;;
   *)
-    printf 'Usage: %s {config|preflight|status|stage|deploy|deploy-cpu|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening|run-kv-retention-point SESSION_COUNT|run-kv-tier-validation LIFECYCLE_INDEX}\n' "$0" >&2
+    printf 'Usage: %s {config|preflight|status|stage|probe-runtime|deploy|deploy-cpu|logs|run-live|run-performance|run-reliability|run-kv-offload-arm ARM|run-kv-screening|run-kv-retention-point SESSION_COUNT|run-kv-tier-validation LIFECYCLE_INDEX}\n' "$0" >&2
     printf 'The default reuses the proven immutable Topology 1 GPU runtime. Set TOPOLOGY2_MODAL_IMAGE or TOPOLOGY2_MODAL_CPU_IMAGE only to signed GitHub-built digests.\n' >&2
     exit 2
     ;;

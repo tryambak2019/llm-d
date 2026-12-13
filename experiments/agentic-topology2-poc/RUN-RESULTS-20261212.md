@@ -153,9 +153,11 @@ tasks.
 
 The preflight correctly rejected the attempt for three reasons:
 
-1. Modal did not expose cgroup v1 or v2 memory controller files to the
+1. Modal did not expose a complete cgroup v1 or v2 memory evidence set to the
    container, so every sample recorded `memory:FileNotFoundError` and no
-   `memory.peak` value.
+   lifecycle maximum. The CPU capability probe below later isolated the exact
+   omission: cgroup-v1 current usage and limit exist, but
+   `memory.max_usage_in_bytes` does not.
 2. The first two metric samples, taken within approximately one second of the
    warmup completing, did not contain operation-backed vLLM KV offload
    counters. The pinned v0.31.0 source and Prometheus labeled-series semantics
@@ -181,3 +183,46 @@ the strict `memory.peak` evidence source or an explicitly weaker memory contract
 is resolved. Counter phase ordering, Function-ID provider exports, the exact
 48 GiB hard limit, partial RSS capture, and the duplicate timeout field are
 covered by the post-attempt harness correction.
+
+## Modal CPU runtime capability probe
+
+At 2026-12-12T19:14:19-05:00, a CPU-only Modal Function inspected the exact
+pinned GPU closure image without attaching a GPU, model Volume, or application
+Secret. The Function requested 0.125 CPU and an exact 512 MiB memory limit.
+Modal run `ap-kBYELP8Yq17vVe0hPuwbGP` executed task
+`ta-01M9PC02E7K7TNQQA03CT4FFTR` on AWS in `ap-south`, using Modal image
+`im-USoD5IrNX4F4hnenNJSg3l` and registry digest
+`sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03`.
+
+The runtime is gVisor on Linux 4.19 with cgroup v1. `/proc/self/cgroup` maps the
+process into a task-specific memory cgroup, mounted at
+`/sys/fs/cgroup/memory`. The following files were readable:
+
+- `memory.usage_in_bytes`: 63,221,760 bytes at probe time;
+- `memory.limit_in_bytes`: 536,870,912 bytes, exactly the requested 512 MiB;
+- `cgroup.procs`: PIDs 1 and 2.
+
+The directory did **not** contain `memory.max_usage_in_bytes`. It also did not
+contain any cgroup-v2 `memory.peak` interface. This proves that the current and
+hard-limit interfaces are available in this CPU runtime while the kernel
+lifecycle maximum required by the closure contract is not exposed.
+
+The redacted environment inventory found documented Modal identity and
+placement variables plus `MODAL_CONTAINER_ARGUMENTS_PATH`, but no variable for
+memory usage, maximum usage, or cgroup path. Variable values were emitted only
+for the explicit non-secret Modal allowlist; two sensitive names and all their
+values were suppressed. A mounted `/run/modal.sock` is an internal runtime
+interface with no documented maximum-memory semantics, so it is not accepted
+as evidence.
+
+The local ignored evidence is under
+`artifacts/modal-runtime-probe-20261212/`:
+
+- `modal-runtime-probe.log`: complete Modal invocation and structured output;
+- `modal-runtime-capabilities.json`: extracted redacted evidence.
+
+This CPU result does not prove that GPU workers have an identical cgroup
+layout. It does corroborate the excluded GPU preflight's failure mode and
+reduces the remaining blocker to one missing interface: an authoritative
+container-lifecycle maximum. It does not justify substituting current usage,
+the configured hard limit, process RSS, or provider p99 for that maximum.

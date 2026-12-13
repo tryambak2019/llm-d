@@ -14,6 +14,7 @@ import json
 import math
 import os
 import platform
+import resource
 import shutil
 import subprocess
 import threading
@@ -89,6 +90,24 @@ results_volume = modal.Volume.from_name(
     "llmd-agentic-topology1-results", create_if_missing=True, version=2
 )
 app = modal.App(APP_NAME)
+
+_SAFE_RUNTIME_ENVIRONMENT_VALUES = (
+    "MODAL_CLOUD_PROVIDER",
+    "MODAL_ENVIRONMENT",
+    "MODAL_IMAGE_ID",
+    "MODAL_IS_REMOTE",
+    "MODAL_REGION",
+    "MODAL_TASK_ID",
+)
+_SENSITIVE_ENVIRONMENT_NAME_FRAGMENTS = (
+    "AUTH",
+    "CREDENTIAL",
+    "IDENTITY",
+    "KEY",
+    "PASSWORD",
+    "SECRET",
+    "TOKEN",
+)
 
 
 class _FatalWaitError(RuntimeError):
@@ -442,6 +461,166 @@ def _cgroup_memory_sample() -> dict[str, float]:
     }
 
 
+def _safe_file_probe(path: Path, maximum_bytes: int = 16 * 1024) -> dict[str, Any]:
+    evidence: dict[str, Any] = {"path": str(path)}
+    try:
+        metadata = path.stat()
+        evidence.update(
+            {
+                "exists": True,
+                "mode": oct(metadata.st_mode & 0o7777),
+                "size_bytes": metadata.st_size,
+            }
+        )
+        if path.is_dir():
+            evidence["type"] = "directory"
+            evidence["entries"] = sorted(item.name for item in path.iterdir())[:512]
+        elif path.is_file():
+            evidence["type"] = "file"
+            payload = path.read_bytes()
+            evidence["truncated"] = len(payload) > maximum_bytes
+            evidence["content"] = payload[:maximum_bytes].decode(errors="replace")
+        else:
+            evidence["type"] = "other"
+    except OSError as error:
+        evidence.update(
+            {
+                "exists": path.exists(),
+                "error": type(error).__name__,
+                "errno": error.errno,
+            }
+        )
+    return evidence
+
+
+def _cgroup_mount_points(mountinfo: str) -> list[Path]:
+    mounts = []
+    for line in mountinfo.splitlines():
+        before, separator, after = line.partition(" - ")
+        if not separator:
+            continue
+        before_fields = before.split()
+        after_fields = after.split()
+        if (
+            len(before_fields) >= 5
+            and after_fields
+            and after_fields[0] in {"cgroup", "cgroup2"}
+        ):
+            mounts.append(Path(before_fields[4]))
+    return sorted(set(mounts), key=str)
+
+
+def _runtime_capability_evidence() -> dict[str, Any]:
+    """Return a redacted inventory; never serialize secret-bearing values."""
+    visible_environment_names = sorted(
+        name
+        for name in os.environ
+        if not any(
+            fragment in name.upper()
+            for fragment in _SENSITIVE_ENVIRONMENT_NAME_FRAGMENTS
+        )
+    )
+    safe_environment_values = {
+        name: os.environ[name]
+        for name in _SAFE_RUNTIME_ENVIRONMENT_VALUES
+        if name in os.environ
+    }
+    redacted_environment_count = len(os.environ) - len(visible_environment_names)
+
+    proc_paths = (
+        Path("/proc/self/cgroup"),
+        Path("/proc/1/cgroup"),
+        Path("/proc/self/mountinfo"),
+        Path("/proc/1/mountinfo"),
+        Path("/proc/self/status"),
+        Path("/proc/meminfo"),
+        Path("/proc/pressure/memory"),
+    )
+    proc = {str(path): _safe_file_probe(path) for path in proc_paths}
+    mountinfo = proc["/proc/self/mountinfo"].get("content", "")
+    mount_points = _cgroup_mount_points(mountinfo)
+
+    candidate_roots = sorted(
+        {Path("/sys/fs/cgroup"), *mount_points}, key=str
+    )
+    cgroup_candidates = []
+    for root in candidate_roots:
+        cgroup_candidates.append(_safe_file_probe(root))
+        for filename in (
+            "cgroup.controllers",
+            "cgroup.events",
+            "cgroup.procs",
+            "memory.current",
+            "memory.events",
+            "memory.events.local",
+            "memory.high",
+            "memory.max",
+            "memory.peak",
+            "memory.stat",
+            "memory.swap.current",
+            "memory.swap.max",
+            "memory.swap.peak",
+            "memory.usage_in_bytes",
+            "memory.limit_in_bytes",
+            "memory.max_usage_in_bytes",
+        ):
+            cgroup_candidates.append(_safe_file_probe(root / filename))
+
+    detected_memory_controller: dict[str, Any]
+    try:
+        cgroup_version, memory_files = _cgroup_memory_files(
+            cgroup_identity=proc["/proc/self/cgroup"].get("content", ""),
+            mountinfo=mountinfo,
+        )
+        detected_memory_controller = {
+            "found": True,
+            "version": cgroup_version,
+            "files": {
+                name: _safe_file_probe(path)
+                for name, path in memory_files.items()
+            },
+        }
+    except (OSError, RuntimeError, ValueError) as error:
+        detected_memory_controller = {
+            "found": False,
+            "error": type(error).__name__,
+            "message": str(error),
+            "errno": getattr(error, "errno", None),
+        }
+
+    return {
+        "schema_version": 1,
+        "event": "topology2_modal_runtime_capability_probe",
+        "scope": "CPU-only Modal runtime using the pinned GPU closure image",
+        "image": REGISTRY_IMAGE,
+        "wall_time": time.time(),
+        "runtime": {
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "pid": os.getpid(),
+            "uid": os.getuid(),
+            "gid": os.getgid(),
+        },
+        "environment": {
+            "safe_values": safe_environment_values,
+            "visible_names": visible_environment_names,
+            "redacted_name_count": redacted_environment_count,
+            "redaction_fragments": list(_SENSITIVE_ENVIRONMENT_NAME_FRAGMENTS),
+        },
+        "rlimits": {
+            "address_space": list(resource.getrlimit(resource.RLIMIT_AS)),
+            "resident_set": list(resource.getrlimit(resource.RLIMIT_RSS)),
+            "data": list(resource.getrlimit(resource.RLIMIT_DATA)),
+        },
+        "proc": proc,
+        "cgroup": {
+            "mount_points": [str(path) for path in mount_points],
+            "candidates": cgroup_candidates,
+            "detected_memory_controller": detected_memory_controller,
+        },
+    }
+
+
 def _process_memory_sample() -> dict[str, float]:
     process_tree_rss, process_count = _process_tree_rss_bytes(os.getpid())
     return {
@@ -509,6 +688,23 @@ class _MetricsSampler:
             )
             remaining = self.interval_seconds - (time.monotonic() - started)
             self._stop.wait(max(0.0, remaining))
+
+
+@app.function(
+    image=runtime_image,
+    cpu=0.125,
+    memory=(512, 512),
+    timeout=60,
+    max_containers=1,
+    min_containers=0,
+    buffer_containers=0,
+    scaledown_window=2,
+)
+def probe_runtime_capabilities() -> dict[str, Any]:
+    """Inspect a CPU-only runtime without loading the model or allocating a GPU."""
+    evidence = _runtime_capability_evidence()
+    print(json.dumps(evidence, sort_keys=True), flush=True)
+    return evidence
 
 
 @app.function(
@@ -1072,6 +1268,11 @@ def validate_topology1() -> dict[str, Any]:
 @app.local_entrypoint()
 def stage() -> None:
     print(json.dumps(stage_model.remote(), indent=2))
+
+
+@app.local_entrypoint()
+def probe() -> None:
+    print(json.dumps(probe_runtime_capabilities.remote(), indent=2, sort_keys=True))
 
 
 @app.local_entrypoint()

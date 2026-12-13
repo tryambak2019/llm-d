@@ -172,11 +172,30 @@ The Function timeout and an independent local stop watchdog are both set to the
 potentially a few seconds late, so a watchdog trigger is itself a failed
 lifecycle rather than acceptable evidence at the boundary.
 
+Before allocating another GPU, reproduce the redacted runtime capability
+inventory against the pinned closure image:
+
+```bash
+export TOPOLOGY2_RESULTS_DIR="$PWD/experiments/agentic-topology2-poc/artifacts/modal-runtime-probe-$(date -u +%Y%m%d-%H%M%S)"
+experiments/agentic-topology2-poc/scripts/modal-runtime.sh probe-runtime
+```
+
+`probe-runtime` creates a 0.125-CPU, exact-512-MiB Function using the same
+immutable registry digest as the GPU closure Function. It attaches no GPU,
+model Volume, or application Secret. Its JSON contains allowlisted Modal
+runtime values, redacted environment names, `/proc` cgroup identity and mount
+information, resource limits, and explicit existence/read/error evidence for
+cgroup-v1 and cgroup-v2 memory files. A parsing failure after Modal completion
+can be recovered from `modal-runtime-probe.log`; do not rerun remote compute
+only to regenerate the extracted JSON.
+
 The strict memory gate requires cgroup `memory.peak`; Modal provider averages
 and p50/p90/p99 memory statistics are diagnostic only. The excluded live
-preflight did not expose a readable cgroup memory controller. Another paid
-lifecycle is blocked until a true container maximum is available or the
-experiment contract is explicitly weakened.
+preflight did not expose a readable lifecycle-maximum file. The CPU capability
+probe confirmed that cgroup-v1 `memory.usage_in_bytes` and
+`memory.limit_in_bytes` are readable while `memory.max_usage_in_bytes` is
+absent. Another paid GPU lifecycle is blocked until a true container maximum
+is available or the experiment contract is explicitly weakened.
 
 ## Results that still require changes or additional integration
 

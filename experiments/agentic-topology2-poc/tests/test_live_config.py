@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import ast
 import json
+import os
+import platform
+import resource
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 from poc.live_config import DEFAULT_RUNTIME_IMAGE, public_config, validate_config
@@ -117,6 +122,88 @@ class LiveConfigTest(unittest.TestCase):
         self.assertIn("KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600", modal_source)
         self.assertIn("timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS", modal_source)
         self.assertIn("memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB)", modal_source)
+
+    def test_runtime_capability_probe_is_cpu_only_and_redacts_environment(self):
+        repository_root = Path(__file__).parents[3]
+        modal_source_path = (
+            repository_root
+            / "experiments"
+            / "agentic-lifecycle-poc"
+            / "modal_topology1.py"
+        )
+        modal_source = modal_source_path.read_text(encoding="utf-8")
+        script = (
+            repository_root
+            / "experiments"
+            / "agentic-topology2-poc"
+            / "scripts"
+            / "modal-runtime.sh"
+        ).read_text(encoding="utf-8")
+        module = ast.parse(modal_source)
+        function = next(
+            node
+            for node in module.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name == "_runtime_capability_evidence"
+        )
+        namespace = {
+            "Any": Any,
+            "Path": Path,
+            "REGISTRY_IMAGE": "example.invalid/image@sha256:123",
+            "_SAFE_RUNTIME_ENVIRONMENT_VALUES": ("MODAL_TASK_ID",),
+            "_SENSITIVE_ENVIRONMENT_NAME_FRAGMENTS": (
+                "KEY",
+                "SECRET",
+                "TOKEN",
+            ),
+            "_safe_file_probe": lambda path: {
+                "path": str(path),
+                "content": "",
+            },
+            "_cgroup_mount_points": lambda _mountinfo: [],
+            "_cgroup_memory_files": lambda **_kwargs: (_ for _ in ()).throw(
+                FileNotFoundError("unavailable")
+            ),
+            "os": os,
+            "platform": platform,
+            "resource": resource,
+            "time": time,
+        }
+        exec(  # noqa: S102 - execute the extracted pure helper in isolation
+            compile(
+                ast.Module(body=[function], type_ignores=[]),
+                filename=str(modal_source_path),
+                mode="exec",
+            ),
+            namespace,
+        )
+        with patch.dict(
+            os.environ,
+            {
+                "MODAL_TASK_ID": "ta-safe",
+                "ORDINARY_SETTING": "visible-name-only",
+                "API_SECRET": "must-not-appear",
+                "ACCESS_TOKEN": "also-must-not-appear",
+            },
+            clear=True,
+        ):
+            evidence = namespace["_runtime_capability_evidence"]()
+
+        environment = evidence["environment"]
+        self.assertEqual(environment["safe_values"], {"MODAL_TASK_ID": "ta-safe"})
+        self.assertIn("ORDINARY_SETTING", environment["visible_names"])
+        self.assertNotIn("API_SECRET", environment["visible_names"])
+        self.assertNotIn("ACCESS_TOKEN", environment["visible_names"])
+        self.assertNotIn("visible-name-only", str(evidence))
+        self.assertNotIn("must-not-appear", str(evidence))
+        self.assertEqual(evidence["scope"], "CPU-only Modal runtime using the pinned GPU closure image")
+        probe_definition = modal_source.split(
+            "def probe_runtime_capabilities", 1
+        )[0].rsplit("@app.function", 1)[1]
+        self.assertIn("cpu=0.125", probe_definition)
+        self.assertIn("memory=(512, 512)", probe_definition)
+        self.assertNotIn("gpu=", probe_definition)
+        self.assertIn("probe-runtime)", script)
 
     def test_tier_validation_public_config_attests_600_second_timeout(self):
         with patch.dict(
