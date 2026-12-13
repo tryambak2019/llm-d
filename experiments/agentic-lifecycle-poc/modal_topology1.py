@@ -68,6 +68,7 @@ KV_OFFLOAD_BYTES = 20 * 1024**3
 KV_TIER_VALIDATION_OFFLOAD_BYTES = 24 * 1024**3
 KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600
 MODAL_MEMORY_MIB = 48 * 1024
+KV_TIER_VALIDATION_MEMORY_MIB = 44 * 1024
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
 if "@sha256:" not in REGISTRY_IMAGE:
@@ -353,12 +354,14 @@ def _cgroup_memory_files(
     cgroup_identity: str | None = None,
     mountinfo: str | None = None,
 ) -> tuple[int, dict[str, Path]]:
-    v2 = {
+    v2: dict[str, Path] = {
         "current": cgroup_root / "memory.current",
         "maximum": cgroup_root / "memory.max",
-        "peak": cgroup_root / "memory.peak",
     }
     if all(path.exists() for path in v2.values()):
+        peak = cgroup_root / "memory.peak"
+        if peak.exists():
+            v2["peak"] = peak
         return 2, v2
 
     memory_path = next(
@@ -404,14 +407,16 @@ def _cgroup_memory_files(
         )
     )
     for root in v1_roots:
-        v1 = {
+        v1: dict[str, Path] = {
             "current": root / "memory.usage_in_bytes",
             "maximum": root / "memory.limit_in_bytes",
-            "peak": root / "memory.max_usage_in_bytes",
         }
         if all(path.exists() for path in v1.values()):
+            peak = root / "memory.max_usage_in_bytes"
+            if peak.exists():
+                v1["peak"] = peak
             return 1, v1
-    raise FileNotFoundError("no cgroup v1 or v2 memory controller files found")
+    raise FileNotFoundError("no cgroup v1 or v2 current/limit files found")
 
 
 def _process_tree_rss_bytes(root_pid: int) -> tuple[int, int]:
@@ -449,16 +454,18 @@ def _cgroup_memory_sample() -> dict[str, float]:
     memory_max = files["maximum"].read_text(encoding="utf-8").strip()
     if memory_max == "max":
         raise ValueError("memory.max is unbounded")
-    return {
+    sample = {
         "cgroup_memory_current_bytes": float(
             files["current"].read_text(encoding="utf-8").strip()
         ),
         "cgroup_memory_max_bytes": float(memory_max),
-        "cgroup_memory_peak_bytes": float(
-            files["peak"].read_text(encoding="utf-8").strip()
-        ),
         "cgroup_version": float(cgroup_version),
     }
+    if peak := files.get("peak"):
+        sample["cgroup_memory_peak_bytes"] = float(
+            peak.read_text(encoding="utf-8").strip()
+        )
+    return sample
 
 
 def _safe_file_probe(path: Path, maximum_bytes: int = 16 * 1024) -> dict[str, Any]:
@@ -662,10 +669,11 @@ class _MetricsSampler:
                 gpu = {}
                 errors.append(f"gpu:{type(error).__name__}")
             memory = {}
+            diagnostic_errors = []
             try:
                 memory.update(_process_memory_sample())
             except (OSError, RuntimeError, ValueError) as error:
-                errors.append(f"process_memory:{type(error).__name__}")
+                diagnostic_errors.append(f"process_memory:{type(error).__name__}")
             try:
                 memory.update(_cgroup_memory_sample())
             except (OSError, RuntimeError, ValueError) as error:
@@ -681,6 +689,7 @@ class _MetricsSampler:
                         "gpu": gpu,
                         "memory": memory,
                         "errors": errors,
+                        "diagnostic_errors": diagnostic_errors,
                     },
                     sort_keys=True,
                 ),
@@ -909,6 +918,11 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
         if hardware == "cpu"
         else ("cpu-offload" if kv_offload_bytes else "hbm-only")
     )
+    modal_memory_mib = (
+        KV_TIER_VALIDATION_MEMORY_MIB
+        if kv_offload_bytes == KV_TIER_VALIDATION_OFFLOAD_BYTES
+        else MODAL_MEMORY_MIB
+    )
     run_dir = Path("/tmp") / f"topology1-{mode}-{int(time.time())}"
     run_dir.mkdir(parents=True)
     processes: list[_Process] = []
@@ -936,7 +950,7 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
                 "scaledown_window_seconds": LIVE_CONFIG["scaledown_window_seconds"],
                 "kv_mode": mode,
                 "kv_offload_bytes": kv_offload_bytes,
-                "modal_memory_bytes": MODAL_MEMORY_MIB * 1024**2,
+                "modal_memory_bytes": modal_memory_mib * 1024**2,
                 "process_pid": os.getpid(),
                 "process_started_monotonic_ns": time.monotonic_ns(),
                 "cgroup_identity": _cgroup_identity(),
@@ -1043,7 +1057,7 @@ def serve_topology1_offload() -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB),
+    memory=(KV_TIER_VALIDATION_MEMORY_MIB, KV_TIER_VALIDATION_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS,
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],

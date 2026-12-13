@@ -50,9 +50,12 @@ def validate_deployment(function_info: dict[str, Any], endpoint: str) -> list[st
     if "L4" not in serialized:
         errors.append("deployed function metadata does not attest an L4")
     if not any(
-        isinstance(value, int) and value in {49_152, 48 * 1024**3} for value in values
+        isinstance(value, int) and value in {45_056, 44 * 1024**3} for value in values
     ):
-        errors.append("deployed function metadata does not attest 49,152 MiB memory")
+        errors.append(
+            "deployed function metadata does not attest the exact 45,056 MiB "
+            "request and hard limit"
+        )
     return errors
 
 

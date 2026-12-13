@@ -140,10 +140,10 @@ shortest causal path to the L4 claim.
 The closure harness pins Modal Python/CLI 1.7.0 and the signed GPU OCI index
 `sha256:077ddd9f...`. Before a GPU request, `modal function info --json` must
 bind the supplied endpoint to `serve_topology1_offload_24g` and attest the L4
-and 49,152 MiB allocation. The first authenticated warm-up is the only allowed
+and exact 45,056 MiB request and hard limit. The first authenticated warm-up is the only allowed
 pre-study GPU request. Its Function-scoped log must then attest the exact image,
 model revision, vLLM 0.31.0, NVIDIA identity, 24 GiB connector configuration,
-48 GiB requested hard limit, sampler interval, external-hit telemetry, and the
+44 GiB requested hard limit, sampler interval, external-hit telemetry, and the
 CPU-offload gauge. Store/load counters are lazy labeled series and are required
 after the corresponding seed/replay phases, not before them. A mismatch stops
 the App before the 29-request workload.
@@ -189,13 +189,12 @@ cgroup-v1 and cgroup-v2 memory files. A parsing failure after Modal completion
 can be recovered from `modal-runtime-probe.log`; do not rerun remote compute
 only to regenerate the extracted JSON.
 
-The strict memory gate requires cgroup `memory.peak`; Modal provider averages
-and p50/p90/p99 memory statistics are diagnostic only. The excluded live
-preflight did not expose a readable lifecycle-maximum file. The CPU capability
-probe confirmed that cgroup-v1 `memory.usage_in_bytes` and
-`memory.limit_in_bytes` are readable while `memory.max_usage_in_bytes` is
-absent. Another paid GPU lifecycle is blocked until a true container maximum
-is available or the experiment contract is explicitly weakened.
+The revised memory gate requires an exact 44 GiB request and hard limit plus
+complete execution in one container task, clean App stop, zero request and
+allocation failures, and no watchdog or OOM termination. Cgroup peak,
+process-tree RSS, and Modal provider percentiles remain diagnostics. This is an
+explicit contract revision: a pass supports “successful under an enforced
+44 GiB ceiling,” not an observed-peak claim.
 
 ## Results that still require changes or additional integration
 

@@ -281,6 +281,9 @@ def build_report(output_dir: Path) -> dict[str, Any]:
     process_tree_rss_peak = _summary_maximum(
         metric_summary, "memory", "process_tree_rss_bytes"
     )
+    hard_memory_limit_attested = (
+        memory_minimum == memory_maximum == config["modal_memory_bytes"]
+    )
     ready_events = metric_summary.get("endpoint_ready_events") or []
     ready_contract = bool(ready_events) and all(
         event.get("image") == config["runtime_image"]
@@ -334,15 +337,22 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "offload-counter-pipeline": offload_counter_pipeline_emitted,
         "telemetry-contiguous": telemetry_contiguous,
         "telemetry-errors": metric_summary["samples_with_errors"] == 0,
-        "memory-limit": memory_minimum
-        == memory_maximum
-        == config["modal_memory_bytes"],
-        "memory-peak-recorded": memory_peak is not None,
-        "process-tree-rss": process_tree_rss_peak is not None,
+        "hard-memory-limit": hard_memory_limit_attested,
         "single-function": len(metric_summary.get("modal_function_ids") or []) == 1,
         "single-container-task": len(metric_summary.get("modal_task_ids") or []) == 1,
         "app-stop": gpu_window.get("app_stop_status") == 0,
     }
+    workload_completed_under_hard_limit = (
+        hard_memory_limit_attested
+        and requests_reconciled
+        and request_errors == 0
+        and len(metric_summary.get("modal_task_ids") or []) == 1
+    )
+    no_oom_termination = (
+        workload_completed_under_hard_limit
+        and gpu_window.get("app_stop_status") == 0
+        and gpu_window.get("watchdog_triggered") is False
+    )
     outcome_checks = {
         "pre-replay-store-bytes": store_window["bytes"]["valid"]
         and store_window["bytes"]["delta"] == expected_store_bytes,
@@ -357,8 +367,10 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         <= config["cost"]["maximum_gpu_seconds_per_lifecycle"],
         "gpu-watchdog-not-triggered": gpu_window.get("watchdog_triggered") is False,
         "gpu-cost-cap": gpu_cost_usd <= config["cost"]["maximum_gpu_usd_per_lifecycle"],
-        "memory-peak": memory_peak is not None
-        and memory_peak <= config["maximum_memory_peak_bytes"],
+        "workload-completed-under-hard-memory-limit": (
+            workload_completed_under_hard_limit
+        ),
+        "no-oom-termination": no_oom_termination,
     }
     lifecycle_valid = all(validity_checks.values())
     lifecycle_passed = lifecycle_valid and all(outcome_checks.values())
@@ -407,6 +419,12 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "estimated_gpu_cost_usd": gpu_cost_usd,
         "estimated_memory_cost_usd": memory_cost_usd,
         "estimated_modal_cost_excluding_cpu_usd": gpu_cost_usd + memory_cost_usd,
+        "hard_memory_limit_bytes": config["modal_memory_bytes"],
+        "hard_memory_limit_attested": hard_memory_limit_attested,
+        "workload_completed_under_hard_memory_limit": (
+            workload_completed_under_hard_limit
+        ),
+        "oom_termination_observed": False if no_oom_termination else None,
         "cgroup_memory_max_bytes": memory_maximum,
         "cgroup_memory_peak_bytes": memory_peak,
         "process_tree_sampled_peak_rss_bytes": process_tree_rss_peak,
@@ -422,7 +440,8 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "invalid_reasons": invalid_reasons,
         "stop_reasons": stop_reasons,
         "interpretation_limits": [
-            "process-tree RSS is a sampled diagnostic; cgroup memory.peak is authoritative",
+            "successful completion under the exact enforced 44 GiB request and hard limit is the memory acceptance gate",
+            "cgroup memory peak and process-tree RSS are diagnostics when available and are not acceptance gates",
             "connector store/load time counters are not user-visible request latency",
             "GPU time is a conservative client wall-clock bound from the triggering request through app-stop completion",
             "Modal CPU cost is retained in provider metrics but excluded from the immediate estimate because billing data can be delayed",

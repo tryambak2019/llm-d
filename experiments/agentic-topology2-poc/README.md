@@ -410,19 +410,20 @@ uses `4, 3, 2, 1`.
 
 Every lifecycle must reconcile 29 successful requests and use the pinned
 Qwen3-1.7B revision, immutable runtime image, one L4, exactly 24 GiB of CPU KV,
-and exactly 48 GiB of Modal memory. The report derives cacheable blocks from
+and an exact 44 GiB Modal memory request and hard limit. The report derives cacheable blocks from
 each request's server-reported prompt-token count. It requires exact
 pre-replay store-byte conservation, exact per-replay external-hit and load-byte
 deltas, connector store/load timing, an unseeded control miss, zero allocation
 failures, error-free bracketed telemetry with no gap above 2.5 seconds, and
-four complete replays. Cgroup `memory.peak` must not exceed 44 GiB. Sampled
-process-tree RSS is diagnostic; cgroup `memory.peak` is authoritative.
+four complete replays. Successful completion in one container task under the
+attested hard limit is the memory acceptance gate. Cgroup peak, sampled
+process-tree RSS, and provider memory statistics are diagnostics when available.
 
 Before the 29-request workload, the harness queries Modal's deployed Function
 metadata and requires the configured URL to belong to
 `serve_topology1_offload_24g`. One authenticated warm-up then triggers the only
 GPU container. The harness requires an exact runtime attestation for the signed
-image digest, model revision, vLLM 0.31.0, L4 identity, 48 GiB requested hard
+image digest, model revision, vLLM 0.31.0, L4 identity, 44 GiB requested hard
 limit, 24 GiB connector, one-second sampler, external-hit telemetry, and the
 CPU-offload gauge. Lazy store/load series are validated after the operation
 that creates them. Failure stops the app before seed or pressure traffic begins.
@@ -439,9 +440,10 @@ cgroup/vLLM samples are the validity source, while provider exports are retained
 for RCA and later billing reconciliation. Exports use the immutable Function ID
 captured before allocation, so they remain addressable after App stop.
 
-Modal provider memory averages and percentiles are not a substitute for the
-strict cgroup `memory.peak` maximum. Do not start another paid lifecycle unless
-the runtime exposes that maximum or the 44 GiB contract is explicitly revised.
+Modal provider memory averages, percentiles, cgroup peak, and process RSS do not
+determine acceptance. The contract instead requires exact 44 GiB request/limit
+attestation followed by complete error-free workload execution with no task
+replacement, OOM termination, or allocation failure.
 
 The Modal deployment exposes `serve_topology1_offload_24g`. Deploy a fresh app
 lifecycle before each run, then use the disposable-token wrapper:

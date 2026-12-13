@@ -1,13 +1,12 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "model": "Qwen/Qwen3-1.7B",
   "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
   "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
   "vllm_version": "0.31.0",
   "modal_client_version": "1.7.0",
   "gpu": "L4",
-  "modal_memory_bytes": 51539607552,
-  "maximum_memory_peak_bytes": 47244640256,
+  "modal_memory_bytes": 47244640256,
   "cpu_offload_bytes": 25769803776,
   "session_count": 4,
   "session_context_tokens": 8192,
@@ -44,8 +43,11 @@
     "require_bracketing_samples": true,
     "maximum_metric_samples_with_errors": 0,
     "maximum_allocation_failures": 0,
-    "require_memory_peak": true,
-    "require_process_tree_rss": true
+    "require_exact_hard_memory_limit": true,
+    "require_workload_completion_under_hard_limit": true,
+    "require_no_oom_termination": true,
+    "record_memory_peak_if_available": true,
+    "record_process_tree_rss_if_available": true
   },
   "cost": {
     "maximum_gpu_seconds_per_lifecycle": 600,

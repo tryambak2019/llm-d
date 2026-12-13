@@ -88,7 +88,8 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
         "conclusion": (
             "Two separately initialized lifecycles completely restored all four "
             "seeded prefixes at replay time after twenty unique approximately 8K "
-            "pressure requests and one negative-control request on the pinned "
+            "pressure requests and one negative-control request while completing "
+            "under the exact enforced 44 GiB memory ceiling on the pinned "
             "L4/model/image configuration."
             if passed
             else "The two-lifecycle 24 GiB retention validation did not pass."
@@ -98,6 +99,7 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
             "not production sessions-per-chip sizing",
             "not p95 or p99 reliability evidence",
             "not evidence for other models, contexts, or pressure workloads",
+            "successful operation under an enforced ceiling is not an observed-peak claim",
             "the immediate Modal estimate excludes CPU billing; provider metrics and delayed billing exports are retained for final cost reconciliation",
         ],
     }

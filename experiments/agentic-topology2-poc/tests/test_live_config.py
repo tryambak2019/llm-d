@@ -72,6 +72,14 @@ class LiveConfigTest(unittest.TestCase):
             self.assertEqual(files["peak"], root / "memory.peak")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "cgroup"
+            root.mkdir()
+            for name in ("memory.current", "memory.max"):
+                (root / name).write_text("1")
+            version, files = detect(root, "0::/", "")
+            self.assertEqual(version, 2)
+            self.assertNotIn("peak", files)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "cgroup"
             mount = Path(directory) / "memory"
             process_cgroup = mount / "ta-test"
             root.mkdir()
@@ -121,7 +129,11 @@ class LiveConfigTest(unittest.TestCase):
         self.assertIn("def serve_topology1_cpu()", modal_source)
         self.assertIn("KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600", modal_source)
         self.assertIn("timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS", modal_source)
-        self.assertIn("memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB)", modal_source)
+        self.assertIn("KV_TIER_VALIDATION_MEMORY_MIB = 44 * 1024", modal_source)
+        self.assertIn(
+            "memory=(KV_TIER_VALIDATION_MEMORY_MIB, KV_TIER_VALIDATION_MEMORY_MIB)",
+            modal_source,
+        )
 
     def test_runtime_capability_probe_is_cpu_only_and_redacts_environment(self):
         repository_root = Path(__file__).parents[3]

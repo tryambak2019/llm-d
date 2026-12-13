@@ -42,7 +42,9 @@ def _write_lifecycle(
     *,
     load_overshoot: int = 0,
     omit_sample_at: int | None = None,
-    memory_peak: int = 40 * 1024**3,
+    memory_peak: int | None = None,
+    memory_limit: int | None = None,
+    include_process_rss: bool = True,
     gpu_seconds: int = 100,
     app_stop_status: int = 0,
     function_id: str | None = None,
@@ -151,29 +153,32 @@ def _write_lifecycle(
         "process_pid": 1,
         "cgroup_identity": "0::/",
     }
+    memory_summary = {
+        "cgroup_memory_max_bytes": {
+            "minimum": memory_limit or config["modal_memory_bytes"],
+            "maximum": memory_limit or config["modal_memory_bytes"],
+            "mean": memory_limit or config["modal_memory_bytes"],
+        },
+    }
+    if memory_peak is not None:
+        memory_summary["cgroup_memory_peak_bytes"] = {
+            "minimum": memory_peak,
+            "maximum": memory_peak,
+            "mean": memory_peak,
+        }
+    if include_process_rss:
+        memory_summary["process_tree_rss_bytes"] = {
+            "minimum": 30 * 1024**3,
+            "maximum": 35 * 1024**3,
+            "mean": 32 * 1024**3,
+        }
     summary = {
         "schema_version": 1,
         "sample_count": len(samples),
         "samples_with_errors": 0,
         "gpu": {},
         "vllm": {},
-        "memory": {
-            "cgroup_memory_max_bytes": {
-                "minimum": config["modal_memory_bytes"],
-                "maximum": config["modal_memory_bytes"],
-                "mean": config["modal_memory_bytes"],
-            },
-            "cgroup_memory_peak_bytes": {
-                "minimum": memory_peak,
-                "maximum": memory_peak,
-                "mean": memory_peak,
-            },
-            "process_tree_rss_bytes": {
-                "minimum": 30 * 1024**3,
-                "maximum": 35 * 1024**3,
-                "mean": 32 * 1024**3,
-            },
-        },
+        "memory": memory_summary,
         "modal_function_ids": [function_id],
         "modal_task_ids": [task_id],
         "endpoint_ready_events": [ready],
@@ -184,9 +189,10 @@ def _write_lifecycle(
 class KvTierValidationTest(unittest.TestCase):
     def test_contract_is_fixed_and_bounded(self):
         config = load_kv_tier_validation_config()
+        self.assertEqual(config["schema_version"], 2)
         self.assertEqual(config["cpu_offload_bytes"], 24 * 1024**3)
-        self.assertEqual(config["modal_memory_bytes"], 48 * 1024**3)
-        self.assertEqual(config["maximum_memory_peak_bytes"], 44 * 1024**3)
+        self.assertEqual(config["modal_memory_bytes"], 44 * 1024**3)
+        self.assertNotIn("maximum_memory_peak_bytes", config)
         self.assertEqual(config["replay_orders"], [[1, 2, 3, 4], [4, 3, 2, 1]])
         invalid = json.loads(json.dumps(config))
         invalid["automatic_replacement_of_invalid_lifecycle"] = True
@@ -229,13 +235,22 @@ class KvTierValidationTest(unittest.TestCase):
         self.assertFalse(report["lifecycle_valid"])
         self.assertIn("telemetry-contiguous", report["stop_reasons"])
 
-    def test_memory_peak_threshold_is_enforced(self):
+    def test_peak_and_process_rss_are_optional_diagnostics(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "one"
-            _write_lifecycle(root, 1, memory_peak=45 * 1024**3)
+            _write_lifecycle(root, 1, memory_peak=None, include_process_rss=False)
+            report = build_report(root)
+        self.assertTrue(report["lifecycle_passed"], report["stop_reasons"])
+        self.assertIsNone(report["cgroup_memory_peak_bytes"])
+        self.assertIsNone(report["process_tree_sampled_peak_rss_bytes"])
+
+    def test_exact_hard_memory_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "one"
+            _write_lifecycle(root, 1, memory_limit=45 * 1024**3)
             report = build_report(root)
         self.assertFalse(report["lifecycle_passed"])
-        self.assertIn("memory-peak", report["stop_reasons"])
+        self.assertIn("hard-memory-limit", report["invalid_reasons"])
 
     def test_gpu_time_and_app_stop_are_enforced(self):
         with tempfile.TemporaryDirectory() as directory:

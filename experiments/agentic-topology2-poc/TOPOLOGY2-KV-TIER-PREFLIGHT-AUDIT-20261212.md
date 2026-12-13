@@ -12,16 +12,16 @@ CPU-offload usage gauge. Operation-backed store/load series are validated only
 after their corresponding workload phases. A mismatch stops the Modal App
 before seed or pressure traffic.
 
-Readiness for another paid lifecycle is **4/10** while the strict container
-`memory.peak` gate is unavailable in the observed Modal runtime. The remaining
-runtime and provider identity paths are locally testable or were established by
-the excluded live preflight.
+The unavailable `memory.peak` gate was explicitly revised after the CPU runtime
+probe. Readiness still depends on local verification of the exact 44 GiB
+request/hard-limit configuration and all non-memory evidence gates; this audit
+does not itself authorize a paid lifecycle.
 
 ## Primary-source verification
 
 | Contract fact | Verification and consequence |
 | --- | --- |
-| Modal memory units and limit | Modal documents integer memory as a request and a `(request, limit)` tuple as a hard limit. The closure Function uses `(49152, 49152)`: an exact 48 GiB request and ceiling. <https://modal.com/docs/guide/resources> |
+| Modal memory units and limit | Modal documents integer memory as a request and a `(request, limit)` tuple as a hard limit. The revised closure Function uses `(45056, 45056)`: an exact 44 GiB request and ceiling. <https://modal.com/docs/guide/resources> |
 | Modal L4 and resource prices | The current pricing page lists L4 at $0.000206/s, memory at $0.00000222/GiB/s, and CPU at $0.0000131/physical-core/s. The frozen per-lifecycle L4 cap still covers 600 seconds: $0.1236 < $0.135. <https://modal.com/pricing> |
 | Billable interval | Modal bills application load, input processing, and the configured idle window. The harness therefore measures from the request that can allocate the GPU through successful `modal app stop`; study elapsed time alone is insufficient. <https://modal.com/pricing> |
 | Timeout accuracy | Modal says Function timeouts can run several seconds long and exclude scheduling. The 24 GiB Function is set to 600 seconds, but a separate local watchdog also issues `modal app stop` at the frozen ceiling; a watchdog trigger invalidates the lifecycle. <https://modal.com/docs/guide/timeouts> |
@@ -59,7 +59,7 @@ because allocator alignment, completion-tail behavior, and implementation
 details must not be inferred from this capacity calculation.
 
 At the full 1,200-second aggregate ceiling, current list-price GPU plus requested
-memory is approximately $0.375072 before CPU. This leaves only $0.024928 under
+memory is approximately $0.364416 before CPU. This leaves $0.035584 under
 the $0.40 total-Modal cap. Consequently, lifecycle 2 requires explicit review
 of lifecycle 1's retained Modal CPU/resource data; the time cap alone does not
 guarantee the total-cost cap.
@@ -76,7 +76,7 @@ The harness now records enough information to distinguish:
 - exact store, control-miss, replay-hit, load-byte, and transfer-time outcomes;
 - allocation failures as a bracketed counter delta rather than an unscoped
   absolute value;
-- cgroup peak versus process-tree RSS and NVIDIA framebuffer use;
+- enforced cgroup limit plus optional peak, process-tree RSS, and NVIDIA framebuffer diagnostics;
 - Function, container, App, model, image, driver, and package identities;
 - client workload time versus conservative GPU allocation-to-stop time;
 - provider CPU, memory, GPU, call, and container diagnostics.
@@ -92,6 +92,6 @@ The harness now records enough information to distinguish:
    block lifecycle 2 or invalidate compliance with the spending contract.
 4. Two passes support only the frozen L4/model/image/workload statement; they
    are not production capacity, p95/p99, or cross-model evidence.
-5. Modal provider memory averages and percentiles do not replace Linux
-   `memory.peak`. A lifecycle without a true container maximum is invalid under
-   the frozen 44 GiB gate even when process RSS and provider p99 are present.
+5. Memory acceptance is complete execution under the attested exact 44 GiB hard
+   limit in one task with clean stop and no OOM indication. Linux peak, process
+   RSS, and provider percentiles are retained only as diagnostics.

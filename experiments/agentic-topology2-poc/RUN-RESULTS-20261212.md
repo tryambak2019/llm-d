@@ -222,7 +222,22 @@ The local ignored evidence is under
 - `modal-runtime-capabilities.json`: extracted redacted evidence.
 
 This CPU result does not prove that GPU workers have an identical cgroup
-layout. It does corroborate the excluded GPU preflight's failure mode and
-reduces the remaining blocker to one missing interface: an authoritative
-container-lifecycle maximum. It does not justify substituting current usage,
-the configured hard limit, process RSS, or provider p99 for that maximum.
+layout. It does corroborate the excluded GPU preflight's failure mode. It does
+not justify substituting current usage, the configured hard limit, process RSS,
+or provider p99 for a measured maximum.
+
+## Explicit memory-contract revision
+
+After reviewing whether a measured peak is necessary for the bounded retention
+claim versus complete Topology 2 closure, the memory acceptance contract was
+explicitly revised. Contract schema 2 requests and hard-limits the closure
+Function to exactly 45,056 MiB (44 GiB). A counted lifecycle must attest that
+limit before pressure and then complete all 29 requests in one container task,
+with clean App stop, no watchdog, zero request errors, zero vLLM allocation
+failures, and no OOM termination.
+
+Cgroup peak and process-tree RSS are collected when available but no longer
+determine validity or outcome. Modal provider memory statistics remain RCA and
+cost diagnostics. The valid statement is now “the fixed workload completed
+under an enforced 44 GiB ceiling”; it is not a claim about an observed peak.
+No GPU lifecycle was started as part of this contract change.

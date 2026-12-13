@@ -21,8 +21,8 @@ def load_kv_tier_validation_config(path: Path = CONFIG_PATH) -> dict[str, Any]:
 
 def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
     errors: list[str] = []
-    if config.get("schema_version") != 1:
-        errors.append("schema_version must be 1")
+    if config.get("schema_version") != 2:
+        errors.append("schema_version must be 2")
     if config.get("model") != "Qwen/Qwen3-1.7B":
         errors.append("the pinned Qwen3-1.7B model is required")
     if config.get("model_revision") != "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e":
@@ -39,10 +39,10 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         errors.append("the exact Modal client version is required")
     if config.get("gpu") != "L4":
         errors.append("one L4 is required")
-    if config.get("modal_memory_bytes") != 48 * GIB:
-        errors.append("Modal memory must be exactly 48 GiB")
-    if config.get("maximum_memory_peak_bytes") != 44 * GIB:
-        errors.append("memory.peak must retain exactly 4 GiB of headroom")
+    if config.get("modal_memory_bytes") != 44 * GIB:
+        errors.append("Modal memory request and hard limit must be exactly 44 GiB")
+    if "maximum_memory_peak_bytes" in config:
+        errors.append("memory.peak must not be an acceptance threshold")
     if config.get("cpu_offload_bytes") != 24 * GIB:
         errors.append("the CPU KV tier must be exactly 24 GiB")
     if config.get("session_count") != 4:
@@ -89,8 +89,11 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         "require_negative_control_miss",
         "require_store_and_load_time",
         "require_bracketing_samples",
-        "require_memory_peak",
-        "require_process_tree_rss",
+        "require_exact_hard_memory_limit",
+        "require_workload_completion_under_hard_limit",
+        "require_no_oom_termination",
+        "record_memory_peak_if_available",
+        "record_process_tree_rss_if_available",
     )
     if any(gates.get(name) is not True for name in required_true):
         errors.append("all evidence gates must remain enabled")

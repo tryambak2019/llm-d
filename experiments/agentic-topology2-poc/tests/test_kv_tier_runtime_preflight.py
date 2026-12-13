@@ -18,7 +18,7 @@ class KvTierRuntimePreflightTest(unittest.TestCase):
         endpoint = "https://example--offload.modal.run/v1/completions"
         info = {
             "web_url": "https://example--offload.modal.run",
-            "resources": {"gpu": "L4", "memory": 49_152},
+            "resources": {"gpu": "L4", "memory": 45_056},
         }
         self.assertEqual(validate_deployment(info, endpoint), [])
         self.assertTrue(
