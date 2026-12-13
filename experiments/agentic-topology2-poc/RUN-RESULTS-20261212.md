@@ -275,3 +275,103 @@ Ignored local evidence is retained under
 - `modal-function-info.json`;
 - `deployment-preflight.json`;
 - App-state JSON before and after validation.
+
+## Modal KV-tier revised-contract lifecycle 1 (valid pass)
+
+On 2026-12-12 in Toronto, commit
+`e207e8220052d04ffcd243f885b45abe4ed46ebc` ran the first counted lifecycle
+of contract schema 2. The command was:
+
+```bash
+cd experiments/agentic-topology2-poc
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
+  --arm cpu-offload-tier-validation \
+  --lifecycle-index 1 \
+  --endpoint https://tryambak2019--llmd-agentic-topology1-serve-topology1-off-8852f2.us-east.modal.run/v1/completions \
+  --output-dir artifacts/modal-kv-tier-validation-1-schema2-20261212
+```
+
+The disposable proxy token existed only in the wrapper process environment,
+was scoped to workspace `main`, and was deleted in `finally`. A post-run Modal
+query found zero remaining proxy tokens whose names begin with `llmd-kv-`.
+
+The deployment and runtime evidence agreed on these immutable identities and
+limits:
+
+| Property | Recorded value |
+| --- | --- |
+| Modal App | `ap-gBwWkq3dCA5JBoAXjDgfoD` |
+| Modal Function | `fu-XFOvd0b6a1jNn2VbYqskCA` |
+| Modal task/container | `ta-01M9PEFMRWN3V82KN2249ZEJBR` |
+| GPU | one NVIDIA L4, UUID `GPU-cd309e34-59ea-0b60-8bb6-0e88997ad760` |
+| Runtime image | `ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03` |
+| Model revision | `Qwen/Qwen3-1.7B@70d244cc86ccca08cf5af4e1e306ecf908b1ad5e` |
+| vLLM | `0.31.0` |
+| CPU KV tier | 25,769,803,776 bytes, exactly 24 GiB |
+| Modal memory request/limit | 47,244,640,256 bytes, exactly 44 GiB |
+| Function timeout/watchdog | 600 seconds |
+
+The authenticated warmup returned HTTP 200 after 224.041680 seconds, including
+cold start. Runtime preflight passed before the study. The 29-request study
+then completed in 44.314694 seconds in one task: four seed requests, twenty
+unique pressure requests at concurrency two, one unique negative control, and
+four ordered replays. All 29 requests reconciled and none failed. Server usage
+reported 8,191 tokens for each seed and replay, and 8,192 or 8,193 tokens for
+each pressure request, satisfying the individual-token-count contract.
+
+| Phase | Requests | Latency range (seconds) | TTFT range (seconds) |
+| --- | ---: | ---: | ---: |
+| Seed | 4 | 1.006764–1.740476 | 1.006255–1.740015 |
+| Pressure | 20 | 0.838467–1.624944 | 0.837847–1.624659 |
+| Unique negative control | 1 | 0.902879 | 0.880421 |
+| Replay | 4 | 0.863775–0.901988 | 0.302402–0.331657 |
+
+Immediately before replay, the connector store-byte delta was exactly
+23,458,742,272 expected bytes and its cumulative store-path time was
+1.819863522 seconds. Store-path time is a connector diagnostic, not request
+latency. The negative control produced zero external hits, zero load bytes,
+and zero load time.
+
+Every replay was classified `complete`. Each independently produced exactly
+8,128 external-hit tokens and 932,184,064 load bytes. Per-replay connector
+load times were 0.085808228, 0.085897949, 0.085817505, and 0.086046402
+seconds, for 0.343570084 seconds cumulative load time. This exact equality,
+rather than a latency inference, is the retention evidence.
+
+All fifteen validity checks and all ten outcome checks passed. In particular:
+
+- the workload completed under the attested 44 GiB hard memory limit;
+- allocation failures and request errors were both zero;
+- no OOM termination or watchdog event was observed;
+- 47 metric samples contained zero errors, with a maximum observed gap of
+  1.025816 seconds;
+- one Function ID, one task ID, and the expected replay order `1,2,3,4` were
+  recorded;
+- cleanup stopped the App successfully, and an independent post-run query
+  confirmed state `stopped` with zero tasks at 20:02:16 Toronto time.
+
+Modal does not expose the kernel cgroup lifecycle peak in this runtime, so
+`cgroup_memory_peak_bytes` is null as expected under schema 2. The sampled
+process-tree peak RSS was 38,104,584,192 bytes; it is diagnostic only and is
+not substituted for a cgroup peak. Successful completion under the enforced
+44 GiB hard limit is the memory acceptance evidence.
+
+The conservative allocation-trigger-to-App-stop GPU upper bound was 273
+seconds. At the frozen rates, the harness estimates $0.056238 of L4 cost and
+$0.026667 of memory cost, or $0.082905 excluding CPU. These are conservative
+immediate estimates rather than a final Modal invoice. They pass the 600
+GPU-second and $0.135 L4 per-lifecycle caps.
+
+The report records `lifecycle_valid: true` and `lifecycle_passed: true`, with
+empty invalid and stop-reason lists. Local ignored evidence is retained under
+`artifacts/modal-kv-tier-validation-1-schema2-20261212/`, including the frozen
+config, deployment and runtime preflights, request-level JSONL, one-second
+metrics, provider calls/stats/metrics, logs, GPU window, study result, and
+machine-readable final report.
+
+This is one of the two required independent repetitions. It is strong evidence
+for the bounded retention claim, but it does not close that claim alone. The
+remaining closure action is one explicitly authorized, fresh Modal
+App/container lifecycle using `--lifecycle-index 2`; the harness will rotate
+the replay order to `4,3,2,1`. It must independently be valid and pass without
+contract drift. No lifecycle 2 or automatic retry was started here.
