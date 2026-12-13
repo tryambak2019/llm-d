@@ -241,3 +241,37 @@ determine validity or outcome. Modal provider memory statistics remain RCA and
 cost diagnostics. The valid statement is now “the fixed workload completed
 under an enforced 44 GiB ceiling”; it is not a claim about an observed peak.
 No GPU lifecycle was started as part of this contract change.
+
+## Revised-contract deployment preflight
+
+Commit `62f3326daddb6619a8d070e71b05d85c8bc17bc8` was deployed without
+invoking an endpoint. Before deployment, every prior App with description
+`llmd-agentic-topology1` was stopped with zero tasks. Modal registered fresh
+App `ap-gBwWkq3dCA5JBoAXjDgfoD` and closure Function
+`fu-XFOvd0b6a1jNn2VbYqskCA` against Modal image
+`im-USoD5IrNX4F4hnenNJSg3l`.
+
+Captured Function metadata attests:
+
+- Function name `serve_topology1_offload_24g`;
+- one NVIDIA L4;
+- `memory_mib: 45056`, the exact 44 GiB revised request/limit;
+- 600-second Function timeout;
+- maximum one container and no minimum or buffer containers;
+- authenticated web endpoint;
+- pinned read-only model Volume;
+- no attached application Secrets.
+
+The repository deployment validator returned `status: passed` with an empty
+error list. App state captured after validation remained `deployed` with
+`tasks: 0`. No log-follow, warm-up, health request, completion request, or
+other endpoint invocation occurred, so this step did not allocate an L4. The
+first authenticated warm-up remains the explicit paid-compute boundary.
+
+Ignored local evidence is retained under
+`artifacts/modal-kv-tier-deployment-preflight-20261212/`:
+
+- `modal-deploy.log`;
+- `modal-function-info.json`;
+- `deployment-preflight.json`;
+- App-state JSON before and after validation.
