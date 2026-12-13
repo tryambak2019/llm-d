@@ -375,3 +375,83 @@ remaining closure action is one explicitly authorized, fresh Modal
 App/container lifecycle using `--lifecycle-index 2`; the harness will rotate
 the replay order to `4,3,2,1`. It must independently be valid and pass without
 contract drift. No lifecycle 2 or automatic retry was started here.
+
+## Modal KV-tier revised-contract lifecycle 2 and aggregate closure
+
+The explicitly authorized second lifecycle ran from the same source commit,
+immutable image, model revision, vLLM version, 24 GiB CPU KV configuration,
+and exact 44 GiB Modal memory limit. It used a separately deployed App,
+Function, task, and physical L4:
+
+| Property | Lifecycle 2 value |
+| --- | --- |
+| Modal App | `ap-Fwe2LfsFwfi5eWKI1rERQ4` |
+| Modal Function | `fu-oYBKdEjn8Y0fulW4omtDWY` |
+| Modal task/container | `ta-01M9PF2KTGM744V9CB4FYQDDPR` |
+| GPU UUID | `GPU-9227da1a-a890-a4bc-12d3-85a8e4a467b3` |
+| Replay order | `4,3,2,1` |
+
+Before warmup, the fresh deployment had zero tasks and Modal listed no running
+containers. Its Function metadata independently attested one L4, 45,056 MiB
+of memory, a 600-second timeout, one-container maximum, the read-only model
+Volume, authenticated endpoint, and no application Secrets. The exact command
+matched lifecycle 1 except for `--lifecycle-index 2` and the output directory
+`artifacts/modal-kv-tier-validation-2-schema2-20261212`.
+
+Warmup returned HTTP 200 after 209.455638 seconds. Runtime preflight passed,
+then the 29-request rotated study completed in 46.781810 seconds. All requests
+reconciled with zero errors and valid server-reported prompt-token counts.
+
+| Phase | Requests | Latency range (seconds) | TTFT range (seconds) |
+| --- | ---: | ---: | ---: |
+| Seed | 4 | 0.947403–1.903716 | 0.947052–1.903434 |
+| Pressure | 20 | 0.958866–1.753979 | 0.957920–1.750511 |
+| Unique negative control | 1 | 1.088986 | 1.088459 |
+| Replay | 4 | 1.057814–1.127756 | 0.445622–0.503315 |
+
+The pre-replay connector store delta was exactly 23,458,742,272 bytes, with
+1.819434206 seconds of cumulative connector store time. The negative control
+again had zero external hits and zero load bytes. Every reverse-order replay
+was `complete` with exactly 8,128 external-hit tokens and 932,184,064 load
+bytes. Cumulative connector load time was 0.343476227 seconds.
+
+All validity and outcome checks passed. There were zero allocation failures,
+OOM events, telemetry errors, or watchdog events. Forty-nine metric samples
+had a maximum observed gap of 1.016772 seconds. The sampled process-tree peak
+RSS was 38,108,569,600 bytes; cgroup peak remained unavailable and diagnostic
+only. The full workload completed under the attested 47,244,640,256-byte hard
+limit.
+
+The lifecycle-2 GPU upper bound was 262 seconds. Estimated cost was $0.053972
+for L4 and $0.079564 including memory but excluding CPU. Cleanup permanently
+stopped the App at 20:12:40 Toronto time with zero tasks. Independent queries
+then found no running Modal containers and no remaining `llmd-kv-*` proxy
+token.
+
+The aggregate command was:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 \
+  -m poc.kv_tier_validation_aggregate \
+  --output artifacts/modal-kv-tier-validation-aggregate-schema2-20261212.json \
+  artifacts/modal-kv-tier-validation-1-schema2-20261212 \
+  artifacts/modal-kv-tier-validation-2-schema2-20261212
+```
+
+All nine aggregate checks passed: two valid and passing lifecycle indices,
+independent App and task identities, both replay orders, and every aggregate
+cost/time cap. The conservative totals are 535 L4 seconds, $0.110210 of L4,
+$0.052259 of memory, and $0.162469 of Modal cost excluding CPU. That leaves
+$0.237531 under the $0.40 aggregate Modal cap for delayed CPU billing.
+
+The two-lifecycle result closes the frozen bounded retention contract at the
+predeclared **9/10 confidence**:
+
+> A 24 GiB CPU KV tier completely retained four approximately 8K sessions
+> under the fixed 20-request pressure workload in two independently
+> initialized lifecycles on the pinned L4/model/image configuration, while the
+> complete workload executed under an enforced 44 GiB memory ceiling.
+
+This does not establish production sessions per chip, p95/p99 reliability,
+other models or context lengths, safety beyond the fixed pressure workload, an
+observed cgroup peak, or complete closure of the broader Topology 2 product.
