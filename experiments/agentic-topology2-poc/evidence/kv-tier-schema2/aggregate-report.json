@@ -1,0 +1,61 @@
+{
+  "aggregate_gpu_upper_bound_seconds": 535,
+  "aggregate_modal_cpu_cost_headroom_usd": 0.23753120000000003,
+  "checks": {
+    "aggregate-gpu-cost-cap": true,
+    "aggregate-gpu-seconds-cap": true,
+    "aggregate-modal-non-cpu-cost-cap": true,
+    "both-lifecycles-passed": true,
+    "forward-and-reverse-orders": true,
+    "independent-app-lifecycles": true,
+    "independent-container-lifecycles": true,
+    "lifecycle-indices": true,
+    "two-valid-lifecycles": true
+  },
+  "conclusion": "Two separately initialized lifecycles completely restored all four seeded prefixes at replay time after twenty unique approximately 8K pressure requests and one negative-control request while completing under the exact enforced 44 GiB memory ceiling on the pinned L4/model/image configuration.",
+  "confidence": "9/10 for the bounded statement",
+  "cpu_offload_bytes": 25769803776,
+  "estimated_aggregate_gpu_cost_usd": 0.11021,
+  "estimated_aggregate_memory_cost_usd": 0.052258799999999994,
+  "estimated_aggregate_modal_cost_excluding_cpu_usd": 0.1624688,
+  "evidence_kind": "topology2-kv-tier-aggregate-sanitized",
+  "interpretation_limits": [
+    "not production sessions-per-chip sizing",
+    "not p95 or p99 reliability evidence",
+    "not evidence for other models, contexts, or pressure workloads",
+    "successful operation under an enforced ceiling is not an observed-peak claim",
+    "the immediate Modal estimate excludes CPU billing; provider metrics and delayed billing exports are retained for final cost reconciliation"
+  ],
+  "lifecycle_count": 2,
+  "lifecycle_identity_digests": [
+    {
+      "app_sha256": "abdad25f1bbcd8ef347e360c7686cafe10b2caa839705559120c47b445a7b07d",
+      "function_sha256": "439151399e535b5056008da8c70dc318e463347f121707e07f66ae4601624581",
+      "gpu_sha256": "803dfb667b39784cfa1890f9431381671f9ec71936f3c54ec967c1ad04c2a33a",
+      "lifecycle_index": 1,
+      "task_sha256": "ff601a8ed5ce1620c524996b2e06d3ebfd5828145789f38c688b21e1d4222f73"
+    },
+    {
+      "app_sha256": "8ae3753c2af5242e50dde7c54ecd4f2fe0539822b0578920b4d826df18335e55",
+      "function_sha256": "1ecf645501ec774bc9fadf967b84f757967f12f4e793f018ab75c0370fcd5565",
+      "gpu_sha256": "3d5b1b8ffa40515ba3ae1202ca729d744886a46b31d08f01e974d4fdd3b2cfa5",
+      "lifecycle_index": 2,
+      "task_sha256": "5ab050b1ec79d1fefe9270519cb53dd5f533c00671eec8efa13525ba44039196"
+    }
+  ],
+  "lifecycle_indices": [
+    1,
+    2
+  ],
+  "lifecycle_raw_source_sha256": [
+    "108490769031c1848a296ce872ecc81bff114054d3c4e050e183d02a28c47e9b",
+    "9a2a2fb4af6c2eabb7b25a95877e8ef4bcb4597468acabadac7b262d0df036a4"
+  ],
+  "modal_memory_bytes": 47244640256,
+  "pressure_requests": 20,
+  "raw_source_sha256": "fc78fa4d0c44b66c51fdc8ead2da98cebff4b784e92790a31c05d2059d44d970",
+  "schema_version": 1,
+  "session_count": 4,
+  "stop_reasons": [],
+  "validation_passed": true
+}

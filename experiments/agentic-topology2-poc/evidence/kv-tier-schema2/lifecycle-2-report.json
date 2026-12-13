@@ -1,0 +1,406 @@
+{
+  "capacity": {
+    "expected_pre_replay_store_bytes": 23458742272,
+    "negative_control_windows": {
+      "external_hits": {
+        "after_series_emitted": true,
+        "after_value": 0.0,
+        "before_series_emitted": true,
+        "before_value": 0.0,
+        "delta": 0.0,
+        "missing_series_semantics": null,
+        "reason": null,
+        "valid": true
+      },
+      "load_bytes": {
+        "after_series_emitted": false,
+        "after_value": 0.0,
+        "before_series_emitted": false,
+        "before_value": 0.0,
+        "delta": 0.0,
+        "missing_series_semantics": "zero-until-first-observation",
+        "reason": null,
+        "valid": true
+      },
+      "load_time_seconds": {
+        "after_series_emitted": false,
+        "after_value": 0.0,
+        "before_series_emitted": false,
+        "before_value": 0.0,
+        "delta": 0.0,
+        "missing_series_semantics": "zero-until-first-observation",
+        "reason": null,
+        "valid": true
+      }
+    },
+    "pre_replay_store_windows": {
+      "bytes": {
+        "after_series_emitted": true,
+        "after_value": 23458742272.0,
+        "before_series_emitted": false,
+        "before_value": 0.0,
+        "delta": 23458742272.0,
+        "missing_series_semantics": "zero-until-first-observation",
+        "reason": null,
+        "valid": true
+      },
+      "time_seconds": {
+        "after_series_emitted": true,
+        "after_value": 1.8194342058897024,
+        "before_series_emitted": false,
+        "before_value": 0.0,
+        "delta": 1.8194342058897024,
+        "missing_series_semantics": "zero-until-first-observation",
+        "reason": null,
+        "valid": true
+      }
+    },
+    "replays": [
+      {
+        "error_type": null,
+        "exact_external_hits": true,
+        "exact_load_bytes": true,
+        "expected_external_hits": 8128,
+        "expected_load_bytes": 932184064,
+        "finish_reason": "length",
+        "http_status": 200,
+        "latency_seconds": 1.07174,
+        "load_time_recorded": true,
+        "metric_windows": {
+          "external_hits": {
+            "after_series_emitted": true,
+            "after_value": 8128.0,
+            "before_series_emitted": true,
+            "before_value": 0.0,
+            "delta": 8128.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_bytes": {
+            "after_series_emitted": true,
+            "after_value": 932184064.0,
+            "before_series_emitted": false,
+            "before_value": 0.0,
+            "delta": 932184064.0,
+            "missing_series_semantics": "zero-until-first-observation",
+            "reason": null,
+            "valid": true
+          },
+          "load_time_seconds": {
+            "after_series_emitted": true,
+            "after_value": 0.08610765075683594,
+            "before_series_emitted": false,
+            "before_value": 0.0,
+            "delta": 0.08610765075683594,
+            "missing_series_semantics": "zero-until-first-observation",
+            "reason": null,
+            "valid": true
+          }
+        },
+        "request_id": "replay-4-4",
+        "retention_status": "complete",
+        "ttft_seconds": 0.454929,
+        "usage": {
+          "completion_tokens": 32,
+          "prompt_tokens": 8191,
+          "total_tokens": 8223
+        }
+      },
+      {
+        "error_type": null,
+        "exact_external_hits": true,
+        "exact_load_bytes": true,
+        "expected_external_hits": 8128,
+        "expected_load_bytes": 932184064,
+        "finish_reason": "length",
+        "http_status": 200,
+        "latency_seconds": 1.057814,
+        "load_time_recorded": true,
+        "metric_windows": {
+          "external_hits": {
+            "after_series_emitted": true,
+            "after_value": 16256.0,
+            "before_series_emitted": true,
+            "before_value": 8128.0,
+            "delta": 8128.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_bytes": {
+            "after_series_emitted": true,
+            "after_value": 1864368128.0,
+            "before_series_emitted": true,
+            "before_value": 932184064.0,
+            "delta": 932184064.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_time_seconds": {
+            "after_series_emitted": true,
+            "after_value": 0.17191449737548828,
+            "before_series_emitted": true,
+            "before_value": 0.08610765075683594,
+            "delta": 0.08580684661865234,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          }
+        },
+        "request_id": "replay-4-3",
+        "retention_status": "complete",
+        "ttft_seconds": 0.445622,
+        "usage": {
+          "completion_tokens": 32,
+          "prompt_tokens": 8191,
+          "total_tokens": 8223
+        }
+      },
+      {
+        "error_type": null,
+        "exact_external_hits": true,
+        "exact_load_bytes": true,
+        "expected_external_hits": 8128,
+        "expected_load_bytes": 932184064,
+        "finish_reason": "length",
+        "http_status": 200,
+        "latency_seconds": 1.062438,
+        "load_time_recorded": true,
+        "metric_windows": {
+          "external_hits": {
+            "after_series_emitted": true,
+            "after_value": 24384.0,
+            "before_series_emitted": true,
+            "before_value": 16256.0,
+            "delta": 8128.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_bytes": {
+            "after_series_emitted": true,
+            "after_value": 2796552192.0,
+            "before_series_emitted": true,
+            "before_value": 1864368128.0,
+            "delta": 932184064.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_time_seconds": {
+            "after_series_emitted": true,
+            "after_value": 0.25760400390625,
+            "before_series_emitted": true,
+            "before_value": 0.17191449737548828,
+            "delta": 0.08568950653076171,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          }
+        },
+        "request_id": "replay-4-2",
+        "retention_status": "complete",
+        "ttft_seconds": 0.450403,
+        "usage": {
+          "completion_tokens": 32,
+          "prompt_tokens": 8191,
+          "total_tokens": 8223
+        }
+      },
+      {
+        "error_type": null,
+        "exact_external_hits": true,
+        "exact_load_bytes": true,
+        "expected_external_hits": 8128,
+        "expected_load_bytes": 932184064,
+        "finish_reason": "length",
+        "http_status": 200,
+        "latency_seconds": 1.127756,
+        "load_time_recorded": true,
+        "metric_windows": {
+          "external_hits": {
+            "after_series_emitted": true,
+            "after_value": 32512.0,
+            "before_series_emitted": true,
+            "before_value": 24384.0,
+            "delta": 8128.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_bytes": {
+            "after_series_emitted": true,
+            "after_value": 3728736256.0,
+            "before_series_emitted": true,
+            "before_value": 2796552192.0,
+            "delta": 932184064.0,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          },
+          "load_time_seconds": {
+            "after_series_emitted": true,
+            "after_value": 0.3434762268066406,
+            "before_series_emitted": true,
+            "before_value": 0.25760400390625,
+            "delta": 0.0858722229003906,
+            "missing_series_semantics": null,
+            "reason": null,
+            "valid": true
+          }
+        },
+        "request_id": "replay-4-1",
+        "retention_status": "complete",
+        "ttft_seconds": 0.503315,
+        "usage": {
+          "completion_tokens": 32,
+          "prompt_tokens": 8191,
+          "total_tokens": 8223
+        }
+      }
+    ]
+  },
+  "checks": {
+    "allocation-counter-window": true,
+    "allocation-failures": true,
+    "app-stop": true,
+    "complete-replays": true,
+    "evidence-windows": true,
+    "gpu-cost-cap": true,
+    "gpu-time-cap": true,
+    "gpu-watchdog-not-triggered": true,
+    "hard-memory-limit": true,
+    "modal-app-identity": true,
+    "negative-control-miss": true,
+    "no-oom-termination": true,
+    "offload-counter-pipeline": true,
+    "pre-replay-store-bytes": true,
+    "prompt-token-contract": true,
+    "replay-order": true,
+    "request-errors": true,
+    "request-reconciliation": true,
+    "runtime-contract": true,
+    "single-container-task": true,
+    "single-function": true,
+    "store-time": true,
+    "telemetry-contiguous": true,
+    "telemetry-errors": true,
+    "workload-completed-under-hard-memory-limit": true
+  },
+  "content_safety": {
+    "credentials_recorded": false,
+    "prompt_or_response_text_recorded": false
+  },
+  "contract": {
+    "cpu_offload_bytes": 25769803776,
+    "gpu": "L4",
+    "modal_memory_bytes": 47244640256,
+    "model": "Qwen/Qwen3-1.7B",
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "replay_order": [
+      4,
+      3,
+      2,
+      1
+    ],
+    "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
+    "runtime_versions": {
+      "python": "3.12.3",
+      "torch": "2.13.0+cu130",
+      "transformers": "5.17.0",
+      "vllm": "0.31.0"
+    },
+    "session_count": 4
+  },
+  "cost": {
+    "estimated_gpu_cost_usd": 0.053972,
+    "estimated_memory_cost_usd": 0.02559216,
+    "estimated_modal_cost_excluding_cpu_usd": 0.07956416,
+    "gpu_upper_bound_seconds": 262
+  },
+  "evidence_kind": "topology2-kv-tier-lifecycle-sanitized",
+  "harness_source_revision": "6b087412cc4e46c6c35614c881166b72e5e317ff",
+  "identity_digests": {
+    "app_sha256": "8ae3753c2af5242e50dde7c54ecd4f2fe0539822b0578920b4d826df18335e55",
+    "function_sha256": "1ecf645501ec774bc9fadf967b84f757967f12f4e793f018ab75c0370fcd5565",
+    "gpu_sha256": "3d5b1b8ffa40515ba3ae1202ca729d744886a46b31d08f01e974d4fdd3b2cfa5",
+    "task_sha256": "5ab050b1ec79d1fefe9270519cb53dd5f533c00671eec8efa13525ba44039196"
+  },
+  "interpretation_limits": [
+    "successful completion under the exact enforced 44 GiB request and hard limit is the memory acceptance gate",
+    "cgroup memory peak and process-tree RSS are diagnostics when available and are not acceptance gates",
+    "connector store/load time counters are not user-visible request latency",
+    "GPU time is a conservative client wall-clock bound from the triggering request through app-stop completion",
+    "Modal CPU cost is retained in provider metrics but excluded from the immediate estimate because billing data can be delayed",
+    "the result applies only to the pinned model, image, L4, tier size, and workload"
+  ],
+  "lifecycle_index": 2,
+  "memory": {
+    "cgroup_memory_max_bytes": 47244640256.0,
+    "cgroup_memory_peak_bytes": null,
+    "hard_limit_bytes": 47244640256,
+    "process_tree_sampled_peak_rss_bytes": 38108569600.0
+  },
+  "outcome_checks": {
+    "allocation-failures": true,
+    "complete-replays": true,
+    "gpu-cost-cap": true,
+    "gpu-time-cap": true,
+    "gpu-watchdog-not-triggered": true,
+    "negative-control-miss": true,
+    "no-oom-termination": true,
+    "pre-replay-store-bytes": true,
+    "store-time": true,
+    "workload-completed-under-hard-memory-limit": true
+  },
+  "raw_source_sha256": "9a2a2fb4af6c2eabb7b25a95877e8ef4bcb4597468acabadac7b262d0df036a4",
+  "result": {
+    "allocation_failures_observed": 0.0,
+    "complete_replays": 4,
+    "invalid_reasons": [],
+    "lifecycle_passed": true,
+    "lifecycle_valid": true,
+    "negative_control_miss": true,
+    "request_count": 29,
+    "request_errors": 0,
+    "requests_reconciled": true,
+    "runtime_contract_passed": true,
+    "stop_reasons": [],
+    "workload_completed_under_hard_memory_limit": true
+  },
+  "schema_version": 1,
+  "telemetry": {
+    "allocation_failure_window": {
+      "after_series_emitted": false,
+      "after_value": 0.0,
+      "before_series_emitted": false,
+      "before_value": 0.0,
+      "delta": 0.0,
+      "missing_series_semantics": "zero-until-first-observation",
+      "reason": null,
+      "valid": true
+    },
+    "maximum_metric_gap_seconds_observed": 1.0167713165283203,
+    "metric_sample_count": 49,
+    "metric_samples_with_errors": 0
+  },
+  "validity_checks": {
+    "allocation-counter-window": true,
+    "app-stop": true,
+    "evidence-windows": true,
+    "hard-memory-limit": true,
+    "modal-app-identity": true,
+    "offload-counter-pipeline": true,
+    "prompt-token-contract": true,
+    "replay-order": true,
+    "request-errors": true,
+    "request-reconciliation": true,
+    "runtime-contract": true,
+    "single-container-task": true,
+    "single-function": true,
+    "telemetry-contiguous": true,
+    "telemetry-errors": true
+  }
+}

@@ -455,3 +455,27 @@ predeclared **9/10 confidence**:
 This does not establish production sessions per chip, p95/p99 reliability,
 other models or context lengths, safety beyond the fixed pressure workload, an
 observed cgroup peak, or complete closure of the broader Topology 2 product.
+
+## Permanent sanitized evidence
+
+Following the Topology 1 publication precedent, a small machine-readable
+evidence bundle is committed under `evidence/kv-tier-schema2/`. It contains the
+two lifecycle reports, aggregate report, public provenance, exact checks and
+counters, bounded timing/cost data, raw-report SHA-256 hashes, and distinct
+one-way hashes of the App, Function, task, and GPU identities.
+
+The publication excludes provider object IDs, endpoint/account routing data,
+physical GPU UUIDs, completion IDs, cgroup identities, absolute paths, exact
+wall-clock correlation, logs, provider exports, prompt/response text, and
+credentials. The full raw evidence remains local and ignored.
+
+The exporter uses a positive field allowlist and the committed bundle verifies
+with:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 \
+  -m poc.publish_kv_tier_evidence verify \
+  --evidence-dir evidence/kv-tier-schema2
+```
+
+The staged GitHub workflow runs the same verification on every relevant push.

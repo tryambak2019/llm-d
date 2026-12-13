@@ -198,6 +198,12 @@ explicit contract revision: a pass supports “successful under an enforced
 
 ## Results that still require changes or additional integration
 
+The permanent security-reduced evidence index is
+`evidence/EVIDENCE-MAP.md`. The schema-2 KV publication under
+`evidence/kv-tier-schema2/` is verified in CI. Full raw Modal evidence remains
+local and ignored; published raw SHA-256 hashes provide provenance without
+exposing provider identities, endpoints, or logs.
+
 | Desired claim | Missing evidence or capability | Correct change location |
 | --- | --- | --- |
 | The external loop consumes native typed tool-call responses | Closed for the Responses wire contract at `604cc00e`; five real actors passed, including persisted `previous_response_id` recovery | no additional harness protocol change required |

@@ -1,0 +1,20 @@
+{
+  "evidence_kind": "topology2-kv-tier-publication-manifest",
+  "generator": "poc.publish_kv_tier_evidence",
+  "published_files": {
+    "aggregate-report.json": "2ef15a360c2fdf90c146e08f5cf3a019519cbdcc49bf16f5ddb58737c2a49031",
+    "lifecycle-1-report.json": "c48116c99fb252d8c5996e4a7e06f5746373b00d425d8d29b0bd30f52043c5df",
+    "lifecycle-2-report.json": "ead77a27d02ff4700af3d967c63c0653faf362031cf5f2fd353887ab0d0e0041"
+  },
+  "raw_sources": {
+    "raw-aggregate-report.json": "fc78fa4d0c44b66c51fdc8ead2da98cebff4b784e92790a31c05d2059d44d970",
+    "raw-lifecycle-1-report.json": "108490769031c1848a296ce872ecc81bff114054d3c4e050e183d02a28c47e9b",
+    "raw-lifecycle-2-report.json": "9a2a2fb4af6c2eabb7b25a95877e8ef4bcb4597468acabadac7b262d0df036a4"
+  },
+  "redaction_policy": "REDACTION.md",
+  "schema_version": 1,
+  "source_revisions": {
+    "1": "e207e8220052d04ffcd243f885b45abe4ed46ebc",
+    "2": "6b087412cc4e46c6c35614c881166b72e5e317ff"
+  }
+}

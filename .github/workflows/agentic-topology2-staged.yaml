@@ -81,6 +81,34 @@ jobs:
           path: ${{ env.POC_ROOT }}/artifacts/protocol-gate
           if-no-files-found: error
           retention-days: 30
+
+  evidence-validation:
+    needs: protocol-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Verify permanent sanitized evidence
+        working-directory: ${{ env.POC_ROOT }}
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python \
+            -m poc.publish_kv_tier_evidence verify \
+            --evidence-dir evidence/kv-tier-schema2
+
+      - name: Report evidence provenance
+        working-directory: ${{ env.POC_ROOT }}
+        run: |
+          jq -r '
+            "KV evidence: verified\n" +
+            "Raw lifecycle hashes: " +
+            ([.raw_sources | to_entries[] | "\(.key)=\(.value)"] | join(", "))
+          ' evidence/kv-tier-schema2/MANIFEST.json >> "$GITHUB_STEP_SUMMARY"
   actor-image:
     if: ${{ needs.changes.outputs.actor-image == 'true' }}
     needs:

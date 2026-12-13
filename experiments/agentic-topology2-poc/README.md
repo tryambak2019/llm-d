@@ -472,3 +472,9 @@ A two-lifecycle pass supports only the bounded claim that the 24 GiB CPU KV
 tier restored all four seeded prefixes at replay time under this exact pinned
 configuration and fixed pressure workload. It is not production sizing or an
 SLO sample.
+
+The passing runs have a permanent security-reduced publication under
+`evidence/kv-tier-schema2/`. It retains exact checks, counters, timing, costs,
+public image/model provenance, and hashes of the raw local reports while
+removing provider identities and operational correlation data. CI verifies the
+bundle with `poc.publish_kv_tier_evidence`; raw artifacts remain ignored.
