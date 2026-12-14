@@ -167,8 +167,13 @@ five-actor causal workload starts only after the canary offers only the strict
 returns the exact call. Native calls use a 256-token output budget and the
 pinned Qwen3 sampling settings in `modal-config.json`. Canary failures include
 a fixed, sanitized validation category without exception messages or
-model-authored text. An exit trap stops the exact App identity and verifies
-zero tasks and zero running containers. There is no application-level retry.
+model-authored text. HTTP failures additionally retain the status, class, and
+response-body digest in the maintainer report. The ignored, mode-0600
+`native-model-canary-http-error.local.json` retains the server/proxy reason,
+response body, and non-credential response headers for local RCA; the runner
+never prints or publishes that file. An exit trap stops the exact App identity
+and verifies zero tasks and zero running containers. There is no
+application-level retry.
 
 The endpoint origin is read from the fresh Function metadata and exported only
 inside the bounded runner process; it is not copied into a tracked file.

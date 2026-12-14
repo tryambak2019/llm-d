@@ -5,9 +5,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from stat import S_IMODE
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from poc.httpjson import HTTPStatusError
 from poc.live_native_substrate_gate import LIVE_CONTRACT
 from poc.modal_proxy_run import main as proxy_main
 from poc.native_lifecycle_control import (
@@ -179,6 +181,52 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         self.assertNotIn(secret_text, rendered)
         self.assertNotIn("local-secret", rendered)
 
+    def test_canary_records_sanitized_http_status_and_local_only_reason(self):
+        environment = {
+            "TOPOLOGY2_RESPONSES_BASE_URL": "https://example.invalid",
+            "TOPOLOGY2_INFERENCE_MODEL": LIVE_CONTRACT["model"],
+            "MODAL_KEY": "local-key",
+            "MODAL_SECRET": "local-secret",
+        }
+        error = HTTPStatusError(
+            403,
+            {"error": "private provider explanation"},
+            reason="Proxy authorization rejected",
+            response_headers={
+                "X-Modal-Error": "environment not allowed",
+                "Set-Cookie": "must-not-be-recorded",
+            },
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            diagnostic = Path(directory) / "canary-http-error.local.json"
+            with (
+                patch.dict(os.environ, environment, clear=True),
+                patch(
+                    "poc.native_model_canary.NativeResponsesInference"
+                ) as inference_type,
+            ):
+                inference_type.return_value.side_effect = error
+                report = run_canary(passing_preflight(), diagnostic)
+            local = json.loads(diagnostic.read_text())
+            mode = S_IMODE(diagnostic.stat().st_mode)
+        rendered = json.dumps(report)
+        self.assertEqual(report["failure"]["http_status"], 403)
+        self.assertEqual(report["failure"]["category"], "http_status_error")
+        self.assertTrue(report["local_http_diagnostic_recorded"])
+        self.assertNotIn("private provider explanation", rendered)
+        self.assertNotIn("Proxy authorization rejected", rendered)
+        self.assertEqual(
+            local["response_body"]["error"], "private provider explanation"
+        )
+        self.assertEqual(local["http_reason"], "Proxy authorization rejected")
+        self.assertEqual(
+            local["response_headers"]["X-Modal-Error"], "environment not allowed"
+        )
+        self.assertNotIn("Set-Cookie", local["response_headers"])
+        self.assertFalse(local["credentials_recorded"])
+        self.assertFalse(local["endpoint_recorded"])
+        self.assertEqual(mode, 0o600)
+
     def test_unknown_value_error_uses_sanitized_fallback(self):
         failure = sanitized_failure(ValueError("sensitive unknown detail"))
         self.assertEqual(
@@ -271,6 +319,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         self.assertIn("unique per-run Modal App name already exists", script)
         self.assertIn("serve_topology1_offload_24g_native", script)
         self.assertIn("runtime-identity.json", script)
+        self.assertIn("native-model-canary-http-error.local.json", script)
 
     def test_live_proxy_token_is_in_memory_and_deleted(self):
         token = SimpleNamespace(token_id="local-token-id", token_secret="local-secret")

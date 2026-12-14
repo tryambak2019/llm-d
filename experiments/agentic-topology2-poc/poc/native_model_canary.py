@@ -6,9 +6,11 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 from typing import Any
 
+from .httpjson import HTTPStatusError
 from .live_native_substrate_gate import load_live_configuration
 from .native_inference import STATE_TOOLS, NativeResponsesInference
 
@@ -46,8 +48,24 @@ VALUE_ERROR_CATEGORIES = (
 )
 
 
-def sanitized_failure(error: Exception) -> dict[str, str]:
+def _canonical_json(value: Any) -> bytes:
+    return json.dumps(
+        value, allow_nan=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+
+
+def sanitized_failure(error: Exception) -> dict[str, Any]:
     """Classify failures without retaining exception or model-authored text."""
+    if isinstance(error, HTTPStatusError):
+        body = _canonical_json(error.body)
+        return {
+            "category": "http_status_error",
+            "exception_type": "HTTPStatusError",
+            "http_status": error.status,
+            "http_status_class": f"{error.status // 100}xx",
+            "response_body_sha256": hashlib.sha256(body).hexdigest(),
+            "response_body_utf8_bytes": len(body),
+        }
     if not isinstance(error, ValueError):
         return {
             "category": "request_or_runtime_error",
@@ -63,6 +81,42 @@ def sanitized_failure(error: Exception) -> dict[str, str]:
     }
 
 
+def write_local_http_diagnostic(path: Path, error: HTTPStatusError) -> None:
+    """Write ignored local RCA detail without request credentials or endpoint."""
+    excluded_headers = {
+        "authorization",
+        "cookie",
+        "modal-key",
+        "modal-secret",
+        "proxy-authorization",
+        "set-cookie",
+    }
+    diagnostic = {
+        "schema_version": 1,
+        "stage": "live-native-responses-local-http-diagnostic",
+        "local_only": True,
+        "http_status": error.status,
+        "http_reason": error.reason,
+        "response_body": error.body,
+        "response_headers": {
+            name: value
+            for name, value in error.response_headers.items()
+            if name.lower() not in excluded_headers
+        },
+        "credentials_recorded": False,
+        "endpoint_recorded": False,
+        "request_headers_recorded": False,
+        "request_body_recorded": False,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+        json.dump(diagnostic, output, indent=2, sort_keys=True)
+        output.write("\n")
+    if stat.S_IMODE(path.stat().st_mode) != 0o600:
+        raise PermissionError("local HTTP diagnostic must be mode 0600")
+
+
 def evaluate_call(call: Any) -> list[str]:
     errors = []
     if call.name != "state_put":
@@ -72,7 +126,9 @@ def evaluate_call(call: Any) -> list[str]:
     return errors
 
 
-def run_canary(preflight_report: dict[str, Any]) -> dict[str, Any]:
+def run_canary(
+    preflight_report: dict[str, Any], diagnostic_path: Path | None = None
+) -> dict[str, Any]:
     configuration = load_live_configuration(os.environ, preflight_report)
     inference = NativeResponsesInference(
         configuration.base_url,
@@ -109,10 +165,18 @@ def run_canary(preflight_report: dict[str, Any]) -> dict[str, Any]:
             "argument_keys": sorted(call.arguments),
         }
         failure = None
+        local_http_diagnostic_recorded = False
     except Exception as error:  # noqa: BLE001 - report only the safe error class
         errors = [f"canary request failed: {type(error).__name__}"]
         evidence = {}
         failure = sanitized_failure(error)
+        local_http_diagnostic_recorded = False
+        if isinstance(error, HTTPStatusError) and diagnostic_path is not None:
+            try:
+                write_local_http_diagnostic(diagnostic_path, error)
+                local_http_diagnostic_recorded = True
+            except OSError:
+                errors.append("local HTTP diagnostic could not be written")
     return {
         "schema_version": 1,
         "stage": "live-native-responses-model-selection-canary",
@@ -120,6 +184,8 @@ def run_canary(preflight_report: dict[str, Any]) -> dict[str, Any]:
         "errors": errors,
         "evidence": evidence,
         "failure": failure,
+        "local_http_diagnostic_recorded": local_http_diagnostic_recorded,
+        "local_http_diagnostic_path_recorded": False,
         "request_count": 1,
         "actor_effects": 0,
         "credentials_recorded": False,
@@ -132,9 +198,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--preflight-report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--local-http-diagnostic", type=Path)
     args = parser.parse_args()
     preflight_report = json.loads(args.preflight_report.read_text(encoding="utf-8"))
-    report = run_canary(preflight_report)
+    report = run_canary(preflight_report, args.local_http_diagnostic)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print(json.dumps(report, indent=2, sort_keys=True))
     if report["status"] != "passed":

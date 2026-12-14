@@ -92,7 +92,11 @@ reaches zero tasks with no running containers and the captured logs contain
 exactly one Function and one container identity. This makes a platform runtime
 replacement a failed evidence lifecycle rather than an implicit retry.
 The canary report classifies known response-validation failures with a fixed
-category and does not retain the exception message or model-authored text.
+category and does not retain the exception message or model-authored text. For
+an HTTP failure it retains only the status metadata and a body digest. A
+separate ignored, mode-0600 local diagnostic retains the response reason, body,
+and non-credential response headers so proxy-generated failures remain
+explainable without publishing operational values.
 The `live-native` arm of `poc.modal_proxy_run` creates the endpoint proxy token
 in memory, scopes it to `main`, and deletes it in `finally`; token identifiers
 and values are absent from the maintainer-facing reports.

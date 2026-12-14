@@ -9,10 +9,19 @@ from urllib.request import Request, urlopen
 
 
 class HTTPStatusError(RuntimeError):
-    def __init__(self, status: int, body: dict[str, Any]):
+    def __init__(
+        self,
+        status: int,
+        body: dict[str, Any],
+        *,
+        reason: str | None = None,
+        response_headers: dict[str, str] | None = None,
+    ):
         super().__init__(f"HTTP {status}: {body}")
         self.status = status
         self.body = body
+        self.reason = reason
+        self.response_headers = dict(response_headers or {})
 
 
 def request_json(
@@ -35,10 +44,16 @@ def request_json(
     except HTTPError as error:
         try:
             raw = error.read()
+            response_headers = dict(error.headers.items())
             try:
                 payload = json.loads(raw or b"{}")
             except json.JSONDecodeError:
                 payload = {"error": raw.decode(errors="replace") or error.reason}
         finally:
             error.close()
-        raise HTTPStatusError(error.code, payload) from error
+        raise HTTPStatusError(
+            error.code,
+            payload,
+            reason=str(error.reason),
+            response_headers=response_headers,
+        ) from error

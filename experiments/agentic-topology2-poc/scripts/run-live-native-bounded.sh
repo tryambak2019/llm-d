@@ -176,6 +176,8 @@ watchdog_pid=$!
 
 (cd "$root" && PYTHONPATH=. python3 -m poc.native_model_canary \
   --preflight-report "$preflight_report" \
+  --local-http-diagnostic \
+  "$output_dir/native-model-canary-http-error.local.json" \
   --output "$output_dir/native-model-canary.json")
 TOPOLOGY2_RESULTS_DIR="$output_dir" "$root/scripts/run-live-native-substrate.sh"
 

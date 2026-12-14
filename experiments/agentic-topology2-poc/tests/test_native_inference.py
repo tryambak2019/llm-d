@@ -160,6 +160,42 @@ class NativeResponsesInferenceTest(unittest.TestCase):
         self.assertEqual(observed["headers"]["Modal-Key"], "key")
         self.assertEqual(observed["headers"]["Modal-Secret"], "secret")
 
+    def test_http_error_retains_server_reason_body_and_headers(self):
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = b'{"error":"proxy token is not allowed"}'
+                self.send_response(403, "Proxy authorization rejected")
+                self.send_header("Content-Type", "application/json")
+                self.send_header("X-Modal-Error", "environment not allowed")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with self.assertRaises(HTTPStatusError) as raised:
+                request_json(
+                    "POST",
+                    f"http://127.0.0.1:{server.server_port}/v1/responses",
+                    {"input": "test"},
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertEqual(raised.exception.status, 403)
+        self.assertEqual(raised.exception.reason, "Proxy authorization rejected")
+        self.assertEqual(raised.exception.body, {"error": "proxy token is not allowed"})
+        self.assertEqual(
+            raised.exception.response_headers["X-Modal-Error"],
+            "environment not allowed",
+        )
+
     def test_explicit_proxy_headers_are_forwarded_without_bearer_auth(self):
         requests = []
 
