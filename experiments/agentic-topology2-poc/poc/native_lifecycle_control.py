@@ -174,6 +174,8 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
         return _load(path) if path.exists() else {}
 
     deployment = optional("deployment-preflight.json")
+    substrate_readiness = optional("substrate-readiness.json")
+    native_fixture = optional("native-substrate-fixture/substrate-causal-gate.json")
     canary = optional("native-model-canary.json")
     workload = optional("substrate-causal-gate.json")
     cleanup = optional("cleanup-report.json")
@@ -182,6 +184,9 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
     seconds = int(gpu_window.get("upper_bound_seconds", 0))
     checks = {
         "deployment_preflight": deployment.get("status") == "passed",
+        "substrate_readiness": substrate_readiness.get("status") == "passed",
+        "native_substrate_fixture": native_fixture.get("status") == "passed"
+        and native_fixture.get("actor_count") == 5,
         "model_canary": canary.get("status") == "passed",
         "five_actor_workload": workload.get("status") == "passed"
         and workload.get("actor_count") == 5,

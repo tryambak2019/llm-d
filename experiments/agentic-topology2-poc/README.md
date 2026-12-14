@@ -136,6 +136,14 @@ export TOPOLOGY2_PREFLIGHT_REPORT="$PWD/artifacts/native-capability-preflight.js
 scripts/run-native-capability-preflight.sh
 ```
 
+Build the pinned local Substrate CLI once into the ignored experiment-local
+directory:
+
+```bash
+mkdir -p .local/bin
+go -C /path/to/substrate build -o "$PWD/.local/bin/kubectl-ate" ./cmd/kubectl-ate
+```
+
 The preflight reads source and contracts only. It verifies the native Responses
 route, required and named tool-choice support, continuation storage, Qwen3 and
 Hermes parsers, the non-thinking sampling contract, immutable runtime identity,
@@ -154,7 +162,14 @@ PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
 
 The bounded command refuses a missing explicit authorization, a failed or
 contract-mismatched preflight, unsafe endpoint forms, and missing local proxy
-credentials. The wrapper creates a disposable main-scoped proxy token in
+credentials. Before its first Modal CLI call, it verifies that the local
+`kubectl-ate` binary and Substrate checkout have the pinned revision, the
+Kubernetes context and API server are reachable, and all five named actors have
+UIDs and are suspended. It then runs the complete native fixture through the
+five actors, retains its verbose output only under ignored artifacts, and
+verifies that all actors returned to suspended. A failed local prerequisite or
+fixture therefore exits before Modal deployment. The wrapper creates a
+disposable main-scoped proxy token in
 memory and deletes it during unconditional cleanup. It deploys and attests a
 fresh zero-task Function, starts a
 600-second independent stop watchdog, and runs one model-selection canary. The

@@ -80,7 +80,11 @@ never writes their values to evidence.
 `scripts/run-live-native-bounded.sh` is the only complete paid lifecycle entry
 point. It requires the exact per-run authorization value
 `TOPOLOGY2_GPU_RUN_AUTHORIZED=one-live-native-lifecycle` before any Modal CLI
-call. It attests a fresh deployment with zero tasks and containers, starts the
+call. Before that call it requires the pinned `kubectl-ate` executable and
+Substrate source revision, a reachable local context and API server, and five
+named suspended actors. It runs the complete synthetic native fixture through
+those actors and rechecks suspension after the fixture. It attests a fresh
+deployment with zero tasks and containers, starts the
 600-second watchdog, requires one exact tool-selection canary, and then invokes
 the five-actor live runner. The dedicated native Function has a 900-second
 timeout, leaving the independent watchdog as the tighter bound. Every run uses

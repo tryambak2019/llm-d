@@ -124,6 +124,7 @@ def main() -> None:
     parser.add_argument("--actor-prefix", default="topology2-agent")
     parser.add_argument("--atespace", default="llm-d-agentic-topology2")
     parser.add_argument("--ate-cli", required=True)
+    parser.add_argument("--substrate-source", type=Path, required=True)
     parser.add_argument("--kube-context", default="kind-llmd-agentic-poc")
     parser.add_argument("--actor-port-base", type=int, default=8600)
     parser.add_argument(
@@ -150,6 +151,7 @@ def main() -> None:
         actor_prefix=args.actor_prefix,
         atespace=args.atespace,
         ate_cli=args.ate_cli,
+        substrate_source=args.substrate_source,
         context=args.kube_context,
         actor_port_base=args.actor_port_base,
         inference=inference,

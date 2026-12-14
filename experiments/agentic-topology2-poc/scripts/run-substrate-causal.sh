@@ -10,6 +10,7 @@ readonly actor_prefix="${TOPOLOGY2_ACTOR_PREFIX:-topology2-agent}"
 readonly namespace="${TOPOLOGY2_NAMESPACE:-llm-d-agentic-topology2}"
 readonly context="${KUBECTL_CONTEXT:-kind-llmd-agentic-poc}"
 readonly ate_cli="${ATE_CLI:-kubectl-ate}"
+readonly substrate_source="${SUBSTRATE_SOURCE_ROOT:-$root/../../../substrate}"
 
 cd "$root"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m poc.substrate_causal_gate \
@@ -17,5 +18,6 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m poc.substrate_causal_gate \
   --actor-prefix "$actor_prefix" \
   --atespace "$namespace" \
   --ate-cli "$ate_cli" \
+  --substrate-source "$substrate_source" \
   --kube-context "$context" \
   --output-dir "$output_dir"

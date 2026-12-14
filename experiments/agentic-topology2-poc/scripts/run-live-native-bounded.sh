@@ -14,8 +14,26 @@ readonly app_name="$base_app_name-native-$run_id-$$"
 readonly function_ref="$app_name/serve_topology1_offload_24g_native"
 readonly output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/live-native-bounded-$run_id}"
 readonly maximum_gpu_seconds="$(jq -r .cost.maximum_gpu_seconds_per_lifecycle "$kv_config")"
+readonly actor_count="${TOPOLOGY2_ACTOR_COUNT:-$(jq -r .actor_count "$config")}"
+readonly actor_prefix="${TOPOLOGY2_ACTOR_PREFIX:-topology2-agent}"
+readonly atespace="${TOPOLOGY2_NAMESPACE:-llm-d-agentic-topology2}"
+readonly kube_context="${KUBECTL_CONTEXT:-kind-llmd-agentic-poc}"
+readonly ate_cli="${ATE_CLI:-$root/.local/bin/kubectl-ate}"
+readonly substrate_source="${SUBSTRATE_SOURCE_ROOT:-$root/../../../substrate}"
 modal=(uvx --from "modal==$modal_client_version" modal)
 deployment_started=0
+
+run_substrate_readiness() {
+  local output="$1"
+  (cd "$root" && PYTHONPATH=. python3 -m poc.native_substrate_preflight \
+    --ate-cli "$ate_cli" \
+    --substrate-source "$substrate_source" \
+    --kube-context "$kube_context" \
+    --atespace "$atespace" \
+    --actor-prefix "$actor_prefix" \
+    --actor-count "$actor_count" \
+    --output "$output")
+}
 
 pre_gpu_cleanup() {
   if [[ "$deployment_started" == 1 ]]; then
@@ -46,6 +64,21 @@ trap pre_gpu_cleanup EXIT
 }
 
 mkdir -p "$output_dir"
+run_substrate_readiness "$output_dir/substrate-readiness-before.json"
+fixture_dir="$output_dir/native-substrate-fixture"
+mkdir -p "$fixture_dir"
+ATE_CLI="$ate_cli" SUBSTRATE_SOURCE_ROOT="$substrate_source" \
+  TOPOLOGY2_RESULTS_DIR="$fixture_dir" \
+  "$root/scripts/run-native-substrate.sh" \
+  > "$fixture_dir/run.log" 2>&1
+jq -e \
+  --arg revision "$(jq -r .expected.substrate_revision \
+    "$output_dir/substrate-readiness-before.json")" \
+  --argjson actor_count "$actor_count" \
+  '.status == "passed" and .actor_count == $actor_count and
+   .source.agent_substrate_commit == $revision' \
+  "$fixture_dir/substrate-causal-gate.json" >/dev/null
+run_substrate_readiness "$output_dir/substrate-readiness.json"
 "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
 "${modal[@]}" container list --json > "$output_dir/modal-containers-before.json"
 if jq -e --arg app_name "$app_name" \
@@ -179,7 +212,9 @@ watchdog_pid=$!
   --local-http-diagnostic \
   "$output_dir/native-model-canary-http-error.local.json" \
   --output "$output_dir/native-model-canary.json")
-TOPOLOGY2_RESULTS_DIR="$output_dir" "$root/scripts/run-live-native-substrate.sh"
+ATE_CLI="$ate_cli" SUBSTRATE_SOURCE_ROOT="$substrate_source" \
+  TOPOLOGY2_RESULTS_DIR="$output_dir" \
+  "$root/scripts/run-live-native-substrate.sh"
 
 cleanup
 trap - EXIT

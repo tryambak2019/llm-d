@@ -268,6 +268,11 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             output = Path(directory)
             records = {
                 "deployment-preflight.json": {"status": "passed"},
+                "substrate-readiness.json": {"status": "passed"},
+                "native-substrate-fixture/substrate-causal-gate.json": {
+                    "status": "passed",
+                    "actor_count": 5,
+                },
                 "native-model-canary.json": {"status": "passed"},
                 "substrate-causal-gate.json": {
                     "status": "passed",
@@ -282,7 +287,9 @@ class NativeLiveLifecycleTest(unittest.TestCase):
                 },
             }
             for name, value in records.items():
-                (output / name).write_text(json.dumps(value))
+                path = output / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value))
             report = lifecycle_report(output)
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["cost"]["estimated_l4_usd"], 0.02472)
@@ -306,10 +313,18 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             Path(__file__).parents[1] / "scripts/run-live-native-bounded.sh"
         ).read_text()
         authorization = script.index("explicit per-run GPU authorization")
+        substrate_readiness = script.index("poc.native_substrate_preflight")
+        substrate_fixture = script.index('"$root/scripts/run-native-substrate.sh"')
+        final_readiness = script.index(
+            'run_substrate_readiness "$output_dir/substrate-readiness.json"'
+        )
         first_modal_call = script.index('"${modal[@]}" app list')
         canary = script.index("poc.native_model_canary")
         workload = script.index("run-live-native-substrate.sh")
         self.assertLess(authorization, first_modal_call)
+        self.assertLess(substrate_readiness, first_modal_call)
+        self.assertLess(substrate_fixture, first_modal_call)
+        self.assertLess(final_readiness, first_modal_call)
         self.assertLess(canary, workload)
         self.assertIn("trap pre_gpu_cleanup EXIT", script)
         self.assertIn("trap cleanup EXIT", script)
@@ -320,6 +335,8 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         self.assertIn("serve_topology1_offload_24g_native", script)
         self.assertIn("runtime-identity.json", script)
         self.assertIn("native-model-canary-http-error.local.json", script)
+        self.assertIn('ATE_CLI="$ate_cli"', script)
+        self.assertIn('SUBSTRATE_SOURCE_ROOT="$substrate_source"', script)
 
     def test_live_proxy_token_is_in_memory_and_deleted(self):
         token = SimpleNamespace(token_id="local-token-id", token_secret="local-secret")

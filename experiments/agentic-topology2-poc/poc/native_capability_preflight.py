@@ -167,6 +167,11 @@ def _bounded_runner_capabilities() -> dict[str, bool]:
     source = BOUNDED_RUNNER.read_text(encoding="utf-8")
     deploy = source.index('"$root/scripts/modal-runtime.sh" deploy')
     armed = source.index("deployment_started=1", source.index("app list --json"))
+    first_modal = source.index('"${modal[@]}" app list')
+    fixture = source.index('"$root/scripts/run-native-substrate.sh"')
+    final_readiness = source.index(
+        'run_substrate_readiness "$output_dir/substrate-readiness.json"'
+    )
     return {
         "runner_uses_unique_app_name": 'app_name="$base_app_name-native-$run_id-$$"'
         in source,
@@ -174,6 +179,8 @@ def _bounded_runner_capabilities() -> dict[str, bool]:
         in source,
         "cleanup_armed_before_deploy": armed < deploy,
         "runtime_replacement_gate_present": "runtime-identity.json" in source,
+        "real_substrate_fixture_before_modal": fixture < first_modal,
+        "final_substrate_readiness_before_modal": final_readiness < first_modal,
     }
 
 
