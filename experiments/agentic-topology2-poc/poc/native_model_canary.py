@@ -14,6 +14,54 @@ from .native_inference import NativeResponsesInference
 
 CANARY_VALUE = "native-responses-canary"
 
+VALUE_ERROR_CATEGORIES = (
+    ("response_not_completed", "native response status is not completed"),
+    ("missing_response_id", "native response requires a non-empty id"),
+    (
+        "function_arguments_not_string",
+        "function_call arguments must be a JSON string",
+    ),
+    ("function_arguments_invalid_json", "function_call arguments are invalid JSON"),
+    (
+        "function_arguments_not_object",
+        "function_call arguments must decode to an object",
+    ),
+    ("message_content_invalid", "message content must be a list"),
+    ("multiple_tool_calls", "native response must contain exactly one tool call"),
+    ("mixed_tool_and_final_text", "native response cannot mix tool calls"),
+    (
+        "empty_response",
+        "native response contains neither a tool call nor final text",
+    ),
+    ("missing_required_field", "native response requires non-empty"),
+    (
+        "missing_initial_tool_call",
+        "inference response must contain exactly one tool call",
+    ),
+    ("missing_tool_call_id", "tool_call_id is required"),
+    ("unsupported_tool", "unsupported or unclassified tool"),
+    ("invalid_tool_arguments", "arguments must be exactly"),
+    ("invalid_tool_key", "tool arguments require a non-empty string key"),
+    ("non_finite_tool_arguments", "tool arguments must be finite JSON values"),
+)
+
+
+def sanitized_failure(error: Exception) -> dict[str, str]:
+    """Classify failures without retaining exception or model-authored text."""
+    if not isinstance(error, ValueError):
+        return {
+            "category": "request_or_runtime_error",
+            "exception_type": type(error).__name__,
+        }
+    message = str(error)
+    for category, marker in VALUE_ERROR_CATEGORIES:
+        if marker in message:
+            return {"category": category, "exception_type": "ValueError"}
+    return {
+        "category": "unclassified_value_error",
+        "exception_type": "ValueError",
+    }
+
 
 def evaluate_call(call: Any) -> list[str]:
     errors = []
@@ -53,15 +101,18 @@ def run_canary(preflight_report: dict[str, Any]) -> dict[str, Any]:
             "tool_name": call.name,
             "argument_keys": sorted(call.arguments),
         }
+        failure = None
     except Exception as error:  # noqa: BLE001 - report only the safe error class
         errors = [f"canary request failed: {type(error).__name__}"]
         evidence = {}
+        failure = sanitized_failure(error)
     return {
         "schema_version": 1,
         "stage": "live-native-responses-model-selection-canary",
         "status": "passed" if not errors else "failed",
         "errors": errors,
         "evidence": evidence,
+        "failure": failure,
         "request_count": 1,
         "actor_effects": 0,
         "credentials_recorded": False,

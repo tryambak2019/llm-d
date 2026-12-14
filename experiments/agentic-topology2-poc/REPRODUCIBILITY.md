@@ -82,6 +82,8 @@ call. It attests a fresh deployment with zero tasks and containers, starts the
 600-second watchdog, requires one exact tool-selection canary, and then invokes
 the five-actor live runner. Cleanup targets the captured App ID and the final
 report fails unless the App reaches zero tasks with no running containers.
+The canary report classifies known response-validation failures with a fixed
+category and does not retain the exception message or model-authored text.
 The `live-native` arm of `poc.modal_proxy_run` creates the endpoint proxy token
 in memory, scopes it to `main`, and deletes it in `finally`; token identifiers
 and values are absent from the maintainer-facing reports.

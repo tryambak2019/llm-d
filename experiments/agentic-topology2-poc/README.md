@@ -158,8 +158,10 @@ memory and deletes it during unconditional cleanup. It deploys and attests a
 fresh zero-task Function, starts a
 600-second independent stop watchdog, and runs one model-selection canary. The
 five-actor causal workload starts only after that canary returns the exact
-`state_put` call. An exit trap stops the exact App identity and verifies zero
-tasks and zero running containers. There is no automatic retry.
+`state_put` call. Canary failures include a fixed, sanitized validation category
+without exception messages or model-authored text. An exit trap stops the exact
+App identity and verifies zero tasks and zero running containers. There is no
+automatic retry.
 
 The endpoint origin is read from the fresh Function metadata and exported only
 inside the bounded runner process; it is not copied into a tracked file.

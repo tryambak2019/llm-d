@@ -16,7 +16,12 @@ from poc.native_lifecycle_control import (
     validate_cleanup,
     validate_deployment,
 )
-from poc.native_model_canary import CANARY_VALUE, evaluate_call, run_canary
+from poc.native_model_canary import (
+    CANARY_VALUE,
+    evaluate_call,
+    run_canary,
+    sanitized_failure,
+)
 from poc.protocol import InferenceResponse, ToolCall
 
 
@@ -127,9 +132,74 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             report = run_canary(passing_preflight())
         rendered = json.dumps(report)
         self.assertEqual(report["status"], "passed")
+        self.assertIsNone(report["failure"])
         self.assertNotIn("local-secret", rendered)
         self.assertNotIn("response-1", rendered)
         self.assertNotIn(CANARY_VALUE, rendered)
+
+    def test_canary_classifies_value_error_without_recording_its_message(self):
+        secret_text = "model-authored-secret"
+        environment = {
+            "TOPOLOGY2_RESPONSES_BASE_URL": "https://example.invalid",
+            "TOPOLOGY2_INFERENCE_MODEL": LIVE_CONTRACT["model"],
+            "MODAL_KEY": "local-key",
+            "MODAL_SECRET": "local-secret",
+        }
+        with (
+            patch.dict(os.environ, environment, clear=True),
+            patch("poc.native_model_canary.NativeResponsesInference") as inference_type,
+        ):
+            inference_type.return_value.side_effect = ValueError(
+                "inference response must contain exactly one tool call: " + secret_text
+            )
+            report = run_canary(passing_preflight())
+        rendered = json.dumps(report)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(
+            report["failure"],
+            {
+                "category": "missing_initial_tool_call",
+                "exception_type": "ValueError",
+            },
+        )
+        self.assertNotIn(secret_text, rendered)
+        self.assertNotIn("local-secret", rendered)
+
+    def test_unknown_value_error_uses_sanitized_fallback(self):
+        failure = sanitized_failure(ValueError("sensitive unknown detail"))
+        self.assertEqual(
+            failure,
+            {
+                "category": "unclassified_value_error",
+                "exception_type": "ValueError",
+            },
+        )
+        self.assertNotIn("sensitive", json.dumps(failure))
+
+    def test_known_value_errors_have_stable_sanitized_categories(self):
+        cases = {
+            "native response status is not completed: 'incomplete'": (
+                "response_not_completed"
+            ),
+            "function_call arguments are invalid JSON": (
+                "function_arguments_invalid_json"
+            ),
+            "native response must contain exactly one tool call": (
+                "multiple_tool_calls"
+            ),
+            "native response cannot mix tool calls and final text": (
+                "mixed_tool_and_final_text"
+            ),
+            "native response contains neither a tool call nor final text": (
+                "empty_response"
+            ),
+        }
+        for message, category in cases.items():
+            with self.subTest(category=category):
+                self.assertEqual(
+                    sanitized_failure(ValueError(message)),
+                    {"category": category, "exception_type": "ValueError"},
+                )
 
     def test_lifecycle_report_enforces_all_gates_and_cost_cap(self):
         with tempfile.TemporaryDirectory() as directory:
