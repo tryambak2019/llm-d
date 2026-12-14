@@ -11,8 +11,9 @@ from .protocol import (
     InferenceResponse,
     ToolCall,
     decode_tool_result_prompt,
+    require_final_text,
+    require_single_tool_call,
 )
-
 
 STATE_TOOLS: list[dict[str, Any]] = [
     {
@@ -52,18 +53,23 @@ class NativeResponsesInference:
         model: str,
         *,
         api_key: str | None = None,
+        headers: dict[str, str] | None = None,
         timeout: float = 120,
         max_output_tokens: int = 256,
     ) -> None:
         if not base_url or not model:
             raise ValueError("base_url and model are required")
+        if api_key is not None and headers:
+            raise ValueError("api_key and explicit headers are mutually exclusive")
+        if headers and any(not name or not value for name, value in headers.items()):
+            raise ValueError("explicit header names and values must be non-empty")
         self._url = base_url.rstrip("/") + "/v1/responses"
         self._model = model
         self._timeout = timeout
         self._max_output_tokens = max_output_tokens
-        self._headers = (
-            {"Authorization": f"Bearer {api_key}"} if api_key is not None else {}
-        )
+        self._headers = dict(headers or {})
+        if api_key is not None:
+            self._headers["Authorization"] = f"Bearer {api_key}"
 
     def __call__(
         self, tenant_id: str, session_id: str, request_id: str, prompt: str
@@ -102,6 +108,7 @@ class NativeResponsesInference:
                 "input": prompt,
                 "tools": STATE_TOOLS,
                 "tool_choice": "auto",
+                "parallel_tool_calls": False,
                 "store": True,
                 "max_output_tokens": self._max_output_tokens,
                 "temperature": 0,
@@ -114,22 +121,30 @@ class NativeResponsesInference:
             timeout=self._timeout,
             headers=self._headers,
         )
-        return self._parse_response(payload)
+        response = self._parse_response(payload)
+        if prompt.startswith(TOOL_RESULT_PREFIX):
+            require_final_text(response)
+        else:
+            require_single_tool_call(response)
+        return response
 
     @staticmethod
     def _parse_response(payload: dict[str, Any]) -> InferenceResponse:
+        status = payload.get("status")
+        if status is not None and status != "completed":
+            raise ValueError(f"native response status is not completed: {status!r}")
         response_id = payload.get("id")
         output = payload.get("output")
         if not isinstance(response_id, str) or not response_id:
             raise ValueError("native response requires a non-empty id")
         if not isinstance(output, list):
-            raise ValueError("native response output must be a list")
+            raise TypeError("native response output must be a list")
 
         calls: list[ToolCall] = []
         text_parts: list[str] = []
         for item in output:
             if not isinstance(item, dict):
-                raise ValueError("native response output items must be objects")
+                raise TypeError("native response output items must be objects")
             item_type = item.get("type")
             if item_type == "function_call":
                 arguments = item.get("arguments")
@@ -138,7 +153,9 @@ class NativeResponsesInference:
                 try:
                     decoded = json.loads(arguments)
                 except json.JSONDecodeError as error:
-                    raise ValueError("function_call arguments are invalid JSON") from error
+                    raise ValueError(
+                        "function_call arguments are invalid JSON"
+                    ) from error
                 if not isinstance(decoded, dict):
                     raise ValueError("function_call arguments must decode to an object")
                 calls.append(
@@ -154,15 +171,19 @@ class NativeResponsesInference:
                     raise ValueError("message content must be a list")
                 for part in content:
                     if not isinstance(part, dict):
-                        raise ValueError("message content items must be objects")
+                        raise TypeError("message content items must be objects")
                     if part.get("type") == "output_text":
                         text_parts.append(_required_string(part, "text"))
 
         final_text = "".join(text_parts) or None
+        if len(calls) > 1:
+            raise ValueError("native response must contain exactly one tool call")
         if calls and final_text is not None:
             raise ValueError("native response cannot mix tool calls and final text")
         if not calls and final_text is None:
-            raise ValueError("native response contains neither a tool call nor final text")
+            raise ValueError(
+                "native response contains neither a tool call nor final text"
+            )
         return InferenceResponse(
             final_text=final_text,
             tool_calls=tuple(calls),

@@ -913,6 +913,9 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
         raise ValueError(f"unsupported inference hardware: {hardware}")
     if hardware == "cpu":
         os.environ.setdefault("VLLM_CPU_KVCACHE_SPACE", "8")
+    # Native Responses continuation uses previous_response_id. vLLM 0.31.0
+    # otherwise ignores store=true and cannot resolve the continuation.
+    os.environ["VLLM_ENABLE_RESPONSES_API_STORE"] = "1"
     mode = (
         "cpu-inference"
         if hardware == "cpu"

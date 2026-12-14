@@ -127,6 +127,50 @@ tool completion. The generated transcript identifies its provider as a
 synthetic protocol fixture, so a pass establishes adapter and orchestration
 compatibility but not model tool-selection behavior.
 
+Before any paid live attempt, generate the machine-readable offline capability
+report from the pinned local vLLM checkout:
+
+```bash
+export VLLM_SOURCE_ROOT=/path/to/vllm
+export TOPOLOGY2_PREFLIGHT_REPORT="$PWD/artifacts/native-capability-preflight.json"
+scripts/run-native-capability-preflight.sh
+```
+
+The preflight reads source and contracts only. It verifies the native Responses
+route, continuation storage, model parsers, immutable runtime identity,
+single-container topology, and proxy-auth requirement without contacting an
+endpoint or allocating a GPU. The live runner is a separate entry point; the
+fixture runner remains GPU-free and unchanged:
+
+```bash
+# Set only after explicit per-run approval:
+export TOPOLOGY2_GPU_RUN_AUTHORIZED='one-live-native-lifecycle'
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
+  --arm live-native \
+  --preflight-report "$TOPOLOGY2_PREFLIGHT_REPORT" \
+  --output-dir "$PWD/artifacts/live-native-bounded-$(date -u +%Y%m%d-%H%M%S)"
+```
+
+The bounded command refuses a missing explicit authorization, a failed or
+contract-mismatched preflight, unsafe endpoint forms, and missing local proxy
+credentials. The wrapper creates a disposable main-scoped proxy token in
+memory and deletes it during unconditional cleanup. It deploys and attests a
+fresh zero-task Function, starts a
+600-second independent stop watchdog, and runs one model-selection canary. The
+five-actor causal workload starts only after that canary returns the exact
+`state_put` call. An exit trap stops the exact App identity and verifies zero
+tasks and zero running containers. There is no automatic retry.
+
+The endpoint origin is read from the fresh Function metadata and exported only
+inside the bounded runner process; it is not copied into a tracked file.
+
+Endpoint and credential values remain local and are not written to its JSON
+reports. The live path omits final model text from the maintainer-facing report;
+its sanitizer defensively replaces any supplied output with a digest and byte
+count. Raw run artifacts remain ignored and local. The lower-level
+`run-live-native-substrate.sh` command is owned by the bounded controller and
+does not deploy, watchdog, or stop the inference App by itself.
+
 Resolve the completed GitHub actor build without waiting in a terminal:
 
 ```bash
