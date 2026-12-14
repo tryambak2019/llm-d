@@ -41,6 +41,14 @@ EMBEDDED_LIVE_CONFIG = {
     "min_containers": 0,
     "model": "Qwen/Qwen3-1.7B",
     "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "native_responses": {
+        "enable_thinking": False,
+        "max_output_tokens": 256,
+        "seed": 0,
+        "temperature": 0.7,
+        "top_k": 20,
+        "top_p": 0.8,
+    },
     "proxy_auth_required": True,
     "repetitions": 1,
     "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
@@ -56,7 +64,7 @@ else:
     # Modal uploads this entrypoint as /root/modal_topology1.py. The checked
     # local JSON is not present during remote module hydration.
     LIVE_CONFIG = EMBEDDED_LIVE_CONFIG
-APP_NAME = LIVE_CONFIG["app"]
+APP_NAME = os.environ.get("TOPOLOGY2_MODAL_APP_NAME", LIVE_CONFIG["app"])
 DEFAULT_IMAGE = LIVE_CONFIG["runtime_image"]
 MODEL_ID = LIVE_CONFIG["model"]
 MODEL_REVISION = LIVE_CONFIG["model_revision"]
@@ -1077,6 +1085,29 @@ def serve_topology1_offload() -> None:
 )
 def serve_topology1_offload_24g() -> None:
     """Expose the bounded route with a 24 GiB native CPU KV tier."""
+    _serve_topology1_endpoint(KV_TIER_VALIDATION_OFFLOAD_BYTES)
+
+
+@app.function(
+    image=runtime_image,
+    gpu=LIVE_CONFIG["gpu"],
+    memory=(KV_TIER_VALIDATION_MEMORY_MIB, KV_TIER_VALIDATION_MEMORY_MIB),
+    volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
+    timeout=LIVE_CONFIG["function_timeout_seconds"],
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    max_containers=LIVE_CONFIG["max_containers"],
+    min_containers=LIVE_CONFIG["min_containers"],
+    buffer_containers=LIVE_CONFIG["buffer_containers"],
+    scaledown_window=LIVE_CONFIG["scaledown_window_seconds"],
+)
+@modal.concurrent(max_inputs=32)
+@modal.web_server(
+    8081,
+    startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
+    requires_proxy_auth=LIVE_CONFIG["proxy_auth_required"],
+)
+def serve_topology1_offload_24g_native() -> None:
+    """Expose the live native gate with timeout headroom above its watchdog."""
     _serve_topology1_endpoint(KV_TIER_VALIDATION_OFFLOAD_BYTES)
 
 

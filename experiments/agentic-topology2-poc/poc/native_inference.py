@@ -24,11 +24,12 @@ STATE_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "key": {"type": "string"},
-                "value": {},
+                "value": {"type": "string"},
             },
             "required": ["key", "value"],
             "additionalProperties": False,
         },
+        "strict": True,
     },
     {
         "type": "function",
@@ -40,6 +41,7 @@ STATE_TOOLS: list[dict[str, Any]] = [
             "required": ["key"],
             "additionalProperties": False,
         },
+        "strict": True,
     },
 ]
 
@@ -56,6 +58,13 @@ class NativeResponsesInference:
         headers: dict[str, str] | None = None,
         timeout: float = 120,
         max_output_tokens: int = 256,
+        initial_tools: list[dict[str, Any]] | None = None,
+        initial_tool_choice: str | dict[str, str] = "required",
+        enable_thinking: bool = False,
+        temperature: float = 0.7,
+        top_p: float = 0.8,
+        top_k: int = 20,
+        seed: int = 0,
     ) -> None:
         if not base_url or not model:
             raise ValueError("base_url and model are required")
@@ -67,6 +76,15 @@ class NativeResponsesInference:
         self._model = model
         self._timeout = timeout
         self._max_output_tokens = max_output_tokens
+        self._initial_tools = json.loads(json.dumps(initial_tools or STATE_TOOLS))
+        self._initial_tool_choice = initial_tool_choice
+        self._sampling = {
+            "chat_template_kwargs": {"enable_thinking": enable_thinking},
+            "temperature": temperature,
+            "top_p": top_p,
+            "top_k": top_k,
+            "seed": seed,
+        }
         self._headers = dict(headers or {})
         if api_key is not None:
             self._headers["Authorization"] = f"Bearer {api_key}"
@@ -100,18 +118,18 @@ class NativeResponsesInference:
                 ],
                 "store": True,
                 "max_output_tokens": self._max_output_tokens,
-                "temperature": 0,
+                **self._sampling,
             }
         else:
             body = {
                 "model": self._model,
                 "input": prompt,
-                "tools": STATE_TOOLS,
-                "tool_choice": "auto",
+                "tools": self._initial_tools,
+                "tool_choice": self._initial_tool_choice,
                 "parallel_tool_calls": False,
                 "store": True,
                 "max_output_tokens": self._max_output_tokens,
-                "temperature": 0,
+                **self._sampling,
             }
         body["metadata"] = {"external_request_id": request_id}
         _, payload = request_json(

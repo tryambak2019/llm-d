@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
-from poc.httpjson import HTTPStatusError
-from poc.native_inference import NativeResponsesInference
+from poc.httpjson import HTTPStatusError, request_json
+from poc.native_inference import STATE_TOOLS, NativeResponsesInference
 from poc.protocol import encode_tool_result_prompt
 
 
@@ -63,13 +65,100 @@ class NativeResponsesInferenceTest(unittest.TestCase):
         self.assertEqual(
             requests[0][0:2], ("POST", "http://llm-d.example/v1/responses")
         )
-        self.assertEqual(requests[0][2]["tool_choice"], "auto")
+        self.assertEqual(requests[0][2]["tool_choice"], "required")
         self.assertIs(requests[0][2]["parallel_tool_calls"], False)
+        self.assertTrue(all(tool["strict"] for tool in requests[0][2]["tools"]))
+        self.assertEqual(
+            requests[0][2]["chat_template_kwargs"], {"enable_thinking": False}
+        )
+        self.assertEqual(requests[0][2]["max_output_tokens"], 256)
+        self.assertEqual(requests[0][2]["temperature"], 0.7)
+        self.assertEqual(requests[0][2]["top_p"], 0.8)
+        self.assertEqual(requests[0][2]["top_k"], 20)
+        self.assertEqual(requests[0][2]["seed"], 0)
         self.assertEqual(requests[0][3]["headers"]["Authorization"], "Bearer secret")
         continuation = requests[1][2]
         self.assertEqual(continuation["previous_response_id"], "resp-tool-1")
         self.assertEqual(continuation["input"][0]["type"], "function_call_output")
         self.assertEqual(continuation["input"][0]["call_id"], "call-1")
+        self.assertEqual(
+            continuation["chat_template_kwargs"], {"enable_thinking": False}
+        )
+
+    def test_named_canary_choice_can_offer_only_state_put(self):
+        requests = []
+        inference = NativeResponsesInference(
+            "https://example.invalid",
+            "model",
+            initial_tools=[STATE_TOOLS[0]],
+            initial_tool_choice={"type": "function", "name": "state_put"},
+        )
+        payload = {
+            "id": "resp-tool-1",
+            "output": [
+                {
+                    "type": "function_call",
+                    "call_id": "call-1",
+                    "name": "state_put",
+                    "arguments": '{"key":"workspace","value":"canary"}',
+                }
+            ],
+        }
+
+        def respond(method, url, body, **kwargs):
+            requests.append(body)
+            return 200, payload
+
+        with patch("poc.native_inference.request_json", side_effect=respond):
+            inference("tenant", "session", "request", "store it")
+        self.assertEqual(requests[0]["tools"], [STATE_TOOLS[0]])
+        self.assertEqual(
+            requests[0]["tool_choice"],
+            {"type": "function", "name": "state_put"},
+        )
+
+    def test_modal_style_redirect_preserves_auth_and_does_not_repeat_post(self):
+        observed = {"post": 0, "get": 0, "headers": {}}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                observed["post"] += 1
+                self.send_response(303)
+                self.send_header("Location", "/result")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def do_GET(self):
+                observed["get"] += 1
+                observed["headers"] = dict(self.headers.items())
+                body = b'{"status":"completed"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                return
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, payload = request_json(
+                "POST",
+                f"http://127.0.0.1:{server.server_port}/v1/responses",
+                {"input": "test"},
+                headers={"Modal-Key": "key", "Modal-Secret": "secret"},
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertEqual((status, payload), (200, {"status": "completed"}))
+        self.assertEqual((observed["post"], observed["get"]), (1, 1))
+        self.assertEqual(observed["headers"]["Modal-Key"], "key")
+        self.assertEqual(observed["headers"]["Modal-Secret"], "secret")
 
     def test_explicit_proxy_headers_are_forwarded_without_bearer_auth(self):
         requests = []

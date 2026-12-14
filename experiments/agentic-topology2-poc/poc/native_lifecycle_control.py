@@ -5,16 +5,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 from .live_native_substrate_gate import LIVE_CONTRACT, validate_preflight_report
 
-FUNCTION_NAME = "serve_topology1_offload_24g"
+FUNCTION_NAME = "serve_topology1_offload_24g_native"
 EXPECTED_MEMORY_MIB = 45_056
 MAXIMUM_GPU_SECONDS = 600
+EXPECTED_FUNCTION_TIMEOUT_SECONDS = 900
 L4_USD_PER_SECOND = 0.000206
+FUNCTION_ID_PATTERN = re.compile(r"\bfu-[A-Za-z0-9-]+\b")
+CONTAINER_ID_PATTERN = re.compile(r"\bta-[A-Za-z0-9-]+\b")
 
 
 def _load(path: Path) -> Any:
@@ -55,6 +59,7 @@ def validate_deployment(
     function_info: dict[str, Any],
     endpoint: str,
     preflight_report: dict[str, Any],
+    expected_app_name: str,
 ) -> dict[str, Any]:
     errors = validate_preflight_report(preflight_report)
     app_id = str(function_info.get("app_id", ""))
@@ -68,11 +73,15 @@ def validate_deployment(
     web_info = function_info.get("web_info") or {}
     checks = {
         "fresh_app_identity": app_id.startswith("ap-") and app_id not in previous_ids,
+        "unique_app_name": app is not None
+        and app.get("description") == expected_app_name,
         "function_identity": function_id.startswith("fu-"),
         "function_name": function_info.get("name") == FUNCTION_NAME,
         "one_l4": function_info.get("gpus") == [["L4", 1]],
         "exact_memory_limit": function_info.get("memory_mib") == EXPECTED_MEMORY_MIB,
-        "function_timeout": function_info.get("timeout") == MAXIMUM_GPU_SECONDS,
+        "function_timeout_headroom": function_info.get("timeout")
+        == EXPECTED_FUNCTION_TIMEOUT_SECONDS
+        and EXPECTED_FUNCTION_TIMEOUT_SECONDS > MAXIMUM_GPU_SECONDS,
         "single_container_limit": function_info.get("max_containers") == 1,
         "scale_to_zero": function_info.get("min_containers") in (None, 0)
         and function_info.get("buffer_containers") in (None, 0),
@@ -101,6 +110,40 @@ def validate_deployment(
         "gpu_allocated": False,
         "credentials_recorded": False,
         "endpoint_recorded": False,
+    }
+
+
+def validate_runtime_identity(logs: list[Path]) -> dict[str, Any]:
+    """Fail if Modal served the lifecycle from more than one runtime identity."""
+    text = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in logs
+        if path.exists()
+    )
+    function_ids = sorted(set(FUNCTION_ID_PATTERN.findall(text)))
+    container_ids = sorted(set(CONTAINER_ID_PATTERN.findall(text)))
+    checks = {
+        "single_function_identity": len(function_ids) == 1,
+        "single_container_identity": len(container_ids) == 1,
+    }
+    errors = [name for name, passed in checks.items() if not passed]
+    return {
+        "schema_version": 1,
+        "stage": "live-native-responses-runtime-identity",
+        "status": "passed" if not errors else "failed",
+        "errors": errors,
+        "checks": checks,
+        "identity": {
+            "function_count": len(function_ids),
+            "container_count": len(container_ids),
+            "function_id_sha256": [
+                hashlib.sha256(value.encode()).hexdigest() for value in function_ids
+            ],
+            "container_id_sha256": [
+                hashlib.sha256(value.encode()).hexdigest() for value in container_ids
+            ],
+        },
+        "raw_identity_recorded": False,
     }
 
 
@@ -134,6 +177,7 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
     canary = optional("native-model-canary.json")
     workload = optional("substrate-causal-gate.json")
     cleanup = optional("cleanup-report.json")
+    runtime_identity = optional("runtime-identity.json")
     gpu_window = optional("gpu-window.json")
     seconds = int(gpu_window.get("upper_bound_seconds", 0))
     checks = {
@@ -142,6 +186,7 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
         "five_actor_workload": workload.get("status") == "passed"
         and workload.get("actor_count") == 5,
         "cleanup": cleanup.get("status") == "passed",
+        "single_runtime_identity": runtime_identity.get("status") == "passed",
         "gpu_time_cap": 0 < seconds <= MAXIMUM_GPU_SECONDS,
         "watchdog_not_triggered": gpu_window.get("watchdog_triggered") is False,
         "app_stop_succeeded": gpu_window.get("app_stop_status") == 0,
@@ -174,12 +219,15 @@ def main() -> None:
     deployment.add_argument("--function-info", type=Path, required=True)
     deployment.add_argument("--endpoint", required=True)
     deployment.add_argument("--preflight-report", type=Path, required=True)
+    deployment.add_argument("--app-name", required=True)
     cleanup = subparsers.add_parser("cleanup")
     cleanup.add_argument("--apps", type=Path, required=True)
     cleanup.add_argument("--containers", type=Path, required=True)
     cleanup.add_argument("--app-id", required=True)
     report = subparsers.add_parser("report")
     report.add_argument("--output-dir", type=Path, required=True)
+    runtime = subparsers.add_parser("runtime")
+    runtime.add_argument("--logs", type=Path, nargs="+", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
@@ -191,11 +239,14 @@ def main() -> None:
             _load(args.function_info),
             args.endpoint,
             _load(args.preflight_report),
+            args.app_name,
         )
     elif args.command == "cleanup":
         result = validate_cleanup(_load(args.apps), _load(args.containers), args.app_id)
-    else:
+    elif args.command == "report":
         result = lifecycle_report(args.output_dir)
+    else:
+        result = validate_runtime_identity(args.logs)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))
     if result["status"] != "passed":

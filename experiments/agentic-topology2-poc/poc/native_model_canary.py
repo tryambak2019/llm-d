@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from .live_native_substrate_gate import load_live_configuration
-from .native_inference import NativeResponsesInference
+from .native_inference import STATE_TOOLS, NativeResponsesInference
 
 CANARY_VALUE = "native-responses-canary"
 
@@ -80,6 +80,13 @@ def run_canary(preflight_report: dict[str, Any]) -> dict[str, Any]:
         headers=configuration.headers,
         timeout=configuration.timeout_seconds,
         max_output_tokens=configuration.max_output_tokens,
+        initial_tools=[STATE_TOOLS[0]],
+        initial_tool_choice={"type": "function", "name": "state_put"},
+        enable_thinking=configuration.enable_thinking,
+        temperature=configuration.temperature,
+        top_p=configuration.top_p,
+        top_k=configuration.top_k,
+        seed=configuration.seed,
     )
     try:
         response = inference(

@@ -20,7 +20,8 @@ def passing_preflight() -> dict:
         "expected": {
             name: LIVE_CONTRACT[name]
             for name in ("model", "model_revision", "runtime_image")
-        },
+        }
+        | {"native_responses": LIVE_CONTRACT["native_responses"]},
     }
 
 
@@ -40,6 +41,17 @@ class LiveNativeSubstrateGateTest(unittest.TestCase):
             configuration.headers,
             {"Modal-Key": "local-key", "Modal-Secret": "local-secret"},
         )
+        self.assertEqual(configuration.max_output_tokens, 256)
+        self.assertFalse(configuration.enable_thinking)
+        self.assertEqual(
+            (
+                configuration.temperature,
+                configuration.top_p,
+                configuration.top_k,
+                configuration.seed,
+            ),
+            (0.7, 0.8, 20, 0),
+        )
         self.assertNotIn("local-secret", repr(configuration))
 
     def test_live_configuration_rejects_paths_and_missing_credentials(self):
@@ -58,6 +70,16 @@ class LiveNativeSubstrateGateTest(unittest.TestCase):
         report = passing_preflight()
         report["expected"]["model_revision"] = "wrong"
         self.assertTrue(validate_preflight_report(report))
+
+        report = passing_preflight()
+        report["expected"]["native_responses"] = {
+            **report["expected"]["native_responses"],
+            "max_output_tokens": 32,
+        }
+        self.assertIn(
+            "preflight native_responses does not match the live contract",
+            validate_preflight_report(report),
+        )
 
     def test_maintainer_report_replaces_model_text_with_hash(self):
         evidence = {

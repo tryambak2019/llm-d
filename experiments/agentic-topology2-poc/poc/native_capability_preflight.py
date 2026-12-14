@@ -11,6 +11,7 @@ from typing import Any
 
 EXPERIMENT_ROOT = Path(__file__).parents[1]
 RUNTIME_SOURCE = EXPERIMENT_ROOT.parent / "agentic-lifecycle-poc" / "modal_topology1.py"
+BOUNDED_RUNNER = EXPERIMENT_ROOT / "scripts/run-live-native-bounded.sh"
 PINNED_VLLM_VERSION = "0.31.0"
 PINNED_VLLM_TAG = f"v{PINNED_VLLM_VERSION}"
 PINNED_VLLM_REVISION = "db9527a46873454610df6dbedf79a36d6bf1a7f6"
@@ -89,6 +90,12 @@ def _runtime_capabilities(path: Path) -> dict[str, bool]:
         "qwen3_reasoning_parser_enabled": "--reasoning-parser=qwen3"
         in command_literals,
         "responses_store_enabled": len(store_assignments) == 1,
+        "dedicated_native_function_present": any(
+            isinstance(node, ast.FunctionDef)
+            and node.name == "serve_topology1_offload_24g_native"
+            for node in module.body
+        ),
+        "runtime_accepts_unique_app_name": "TOPOLOGY2_MODAL_APP_NAME" in source,
     }
 
 
@@ -125,8 +132,9 @@ def _published_runtime_capabilities(
     }
 
 
-def _adapter_capabilities() -> dict[str, bool]:
+def _adapter_capabilities(live_contract: dict[str, Any]) -> dict[str, bool]:
     source = (EXPERIMENT_ROOT / "poc/native_inference.py").read_text(encoding="utf-8")
+    native = live_contract.get("native_responses") or {}
     return {
         "adapter_uses_responses_route": ' + "/v1/responses"' in source,
         "adapter_disables_parallel_tool_calls": '"parallel_tool_calls": False'
@@ -134,6 +142,38 @@ def _adapter_capabilities() -> dict[str, bool]:
         "adapter_requests_response_storage": '"store": True' in source,
         "adapter_uses_previous_response_id": '"previous_response_id"' in source,
         "adapter_uses_function_call_output": '"type": "function_call_output"' in source,
+        "adapter_requires_initial_tool_call": 'initial_tool_choice: str | dict[str, str] = "required"'
+        in source,
+        "adapter_uses_strict_tools": source.count('"strict": True') == 2,
+        "adapter_disables_thinking": '"enable_thinking": enable_thinking' in source
+        and native.get("enable_thinking") is False,
+        "native_output_budget_sufficient": isinstance(
+            native.get("max_output_tokens"), int
+        )
+        and native["max_output_tokens"] >= 128,
+        "native_sampling_contract_complete": native
+        == {
+            "enable_thinking": False,
+            "max_output_tokens": 256,
+            "seed": 0,
+            "temperature": 0.7,
+            "top_k": 20,
+            "top_p": 0.8,
+        },
+    }
+
+
+def _bounded_runner_capabilities() -> dict[str, bool]:
+    source = BOUNDED_RUNNER.read_text(encoding="utf-8")
+    deploy = source.index('"$root/scripts/modal-runtime.sh" deploy')
+    armed = source.index("deployment_started=1", source.index("app list --json"))
+    return {
+        "runner_uses_unique_app_name": 'app_name="$base_app_name-native-$run_id-$$"'
+        in source,
+        "runner_checks_name_before_deploy": "unique per-run Modal App name already exists"
+        in source,
+        "cleanup_armed_before_deploy": armed < deploy,
+        "runtime_replacement_gate_present": "runtime-identity.json" in source,
     }
 
 
@@ -156,11 +196,19 @@ def evaluate(
         responses_serving = _tag_file(
             vllm_source, "vllm/entrypoints/openai/responses/serving.py"
         )
+        responses_protocol = _tag_file(
+            vllm_source, "vllm/entrypoints/openai/responses/protocol.py"
+        )
+        responses_function_tests = _tag_file(
+            vllm_source,
+            "tests/entrypoints/openai/responses/test_function_call.py",
+        )
         tool_parsers = _tag_file(vllm_source, "vllm/tool_parsers/__init__.py")
         reasoning_parsers = _tag_file(vllm_source, "vllm/reasoning/__init__.py")
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         revision = ""
-        responses_router = responses_serving = tool_parsers = reasoning_parsers = ""
+        responses_router = responses_serving = responses_protocol = ""
+        responses_function_tests = tool_parsers = reasoning_parsers = ""
         errors.append(f"unable to inspect pinned vLLM source: {type(error).__name__}")
 
     checks.update(
@@ -171,6 +219,20 @@ def evaluate(
             in responses_serving,
             "responses_store_capability_present": (
                 "VLLM_ENABLE_RESPONSES_API_STORE" in responses_serving
+            ),
+            "responses_required_tool_choice_supported": 'tool_choice="required"'
+            in responses_function_tests,
+            "responses_named_tool_choice_supported": (
+                'tool_choice={"type": "function", "name": "get_weather"}'
+                in responses_function_tests
+            ),
+            "responses_chat_template_kwargs_supported": "chat_template_kwargs"
+            in responses_protocol,
+            "pinned_qwen3_low_token_incomplete_test_present": (
+                "Qwen/Qwen3-1.7B" in responses_function_tests
+                and "test_max_tokens_with_tool_choice_required"
+                in responses_function_tests
+                and "max_output_tokens=10" in responses_function_tests
             ),
             "hermes_parser_present": '"hermes"' in tool_parsers,
             "qwen3_reasoning_parser_present": 'name="qwen3"' in reasoning_parsers,
@@ -194,6 +256,17 @@ def evaluate(
                 isinstance(live_contract.get("scaledown_window_seconds"), int)
                 and live_contract["scaledown_window_seconds"] > 0
             ),
+            "function_timeout_exceeds_gpu_watchdog": (
+                isinstance(live_contract.get("function_timeout_seconds"), int)
+                and isinstance(
+                    kv_contract.get("cost", {}).get(
+                        "maximum_gpu_seconds_per_lifecycle"
+                    ),
+                    int,
+                )
+                and live_contract["function_timeout_seconds"]
+                > kv_contract["cost"]["maximum_gpu_seconds_per_lifecycle"]
+            ),
         }
     )
     try:
@@ -202,7 +275,8 @@ def evaluate(
         errors.append(f"unable to inspect runtime source: {type(error).__name__}")
     try:
         checks.update(_published_runtime_capabilities(live_contract))
-        checks.update(_adapter_capabilities())
+        checks.update(_adapter_capabilities(live_contract))
+        checks.update(_bounded_runner_capabilities())
     except (OSError, TypeError, ValueError) as error:
         errors.append(
             f"unable to inspect published capability evidence: {type(error).__name__}"
@@ -223,6 +297,7 @@ def evaluate(
             "vllm_revision": PINNED_VLLM_REVISION,
             "required_vllm_flags": list(REQUIRED_VLLM_FLAGS),
             "responses_store_environment": "VLLM_ENABLE_RESPONSES_API_STORE=1",
+            "native_responses": live_contract.get("native_responses"),
         },
         "observed": {"vllm_revision": revision},
         "gpu_allocated": False,

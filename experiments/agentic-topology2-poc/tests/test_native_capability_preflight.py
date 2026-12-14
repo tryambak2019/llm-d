@@ -11,13 +11,15 @@ from poc.native_capability_preflight import PINNED_VLLM_REVISION, evaluate
 RUNTIME_SOURCE = """
 import os
 
+APP_NAME = os.environ.get("TOPOLOGY2_MODAL_APP_NAME", "test-app")
+
 def _vllm_command():
     return [
         "vllm", "serve", "--enable-auto-tool-choice",
         "--tool-call-parser=hermes", "--reasoning-parser=qwen3",
     ]
 
-def serve():
+def serve_topology1_offload_24g_native():
     os.environ["VLLM_ENABLE_RESPONSES_API_STORE"] = "1"
 """
 
@@ -30,6 +32,16 @@ def fake_git(_repo: Path, *args: str) -> str:
         return '@router.post("/v1/responses")\n'
     if "responses/serving.py" in joined:
         return "previous_response_id VLLM_ENABLE_RESPONSES_API_STORE\n"
+    if "responses/protocol.py" in joined:
+        return "chat_template_kwargs\n"
+    if "test_function_call.py" in joined:
+        return """
+MODEL_NAME = "Qwen/Qwen3-1.7B"
+tool_choice="required"
+tool_choice={"type": "function", "name": "get_weather"}
+def test_max_tokens_with_tool_choice_required():
+    max_output_tokens=10
+"""
     if "tool_parsers/__init__.py" in joined:
         return 'PARSERS = {"hermes": object()}\n'
     if "reasoning/__init__.py" in joined:
@@ -47,6 +59,8 @@ class NativeCapabilityPreflightTest(unittest.TestCase):
         rendered = json.dumps(report)
         self.assertEqual(report["status"], "passed")
         self.assertTrue(report["checks"]["responses_store_enabled"])
+        self.assertTrue(report["checks"]["native_output_budget_sufficient"])
+        self.assertTrue(report["checks"]["cleanup_armed_before_deploy"])
         self.assertFalse(report["gpu_allocated"])
         self.assertFalse(report["network_requests_made"])
         self.assertNotIn("MODAL_KEY", rendered)

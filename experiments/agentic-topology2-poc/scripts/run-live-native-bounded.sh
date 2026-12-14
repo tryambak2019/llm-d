@@ -5,12 +5,13 @@ set -euo pipefail
 readonly root="$(cd "$(dirname "$0")/.." && pwd)"
 readonly config="$root/modal-config.json"
 readonly kv_config="$root/kv-tier-validation-config.json"
-readonly app_name="$(jq -r .app "$config")"
-readonly function_ref="$app_name/serve_topology1_offload_24g"
+readonly base_app_name="$(jq -r .app "$config")"
 readonly modal_client_version="$(jq -r .modal_client_version "$kv_config")"
 readonly preflight_report="${TOPOLOGY2_PREFLIGHT_REPORT:-}"
 readonly authorization="${TOPOLOGY2_GPU_RUN_AUTHORIZED:-}"
 readonly run_id="$(date -u +%Y%m%d-%H%M%S)"
+readonly app_name="$base_app_name-native-$run_id-$$"
+readonly function_ref="$app_name/serve_topology1_offload_24g_native"
 readonly output_dir="${TOPOLOGY2_RESULTS_DIR:-$root/artifacts/live-native-bounded-$run_id}"
 readonly maximum_gpu_seconds="$(jq -r .cost.maximum_gpu_seconds_per_lifecycle "$kv_config")"
 modal=(uvx --from "modal==$modal_client_version" modal)
@@ -47,9 +48,16 @@ trap pre_gpu_cleanup EXIT
 mkdir -p "$output_dir"
 "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
 "${modal[@]}" container list --json > "$output_dir/modal-containers-before.json"
-TOPOLOGY2_RESULTS_DIR="$output_dir" "$root/scripts/modal-runtime.sh" deploy \
-  > "$output_dir/modal-deploy.log" 2>&1
+if jq -e --arg app_name "$app_name" \
+  'any(.[]?; .description == $app_name)' \
+  "$output_dir/modal-app-state-before.json" >/dev/null; then
+  printf 'Error: unique per-run Modal App name already exists\n' >&2
+  exit 2
+fi
 deployment_started=1
+TOPOLOGY2_MODAL_APP_NAME="$app_name" TOPOLOGY2_RESULTS_DIR="$output_dir" \
+  "$root/scripts/modal-runtime.sh" deploy \
+  > "$output_dir/modal-deploy.log" 2>&1
 "${modal[@]}" function info "$function_ref" --json \
   > "$output_dir/modal-function-info.json"
 app_id="$(jq -er '.app_id | select(startswith("ap-"))' \
@@ -69,7 +77,8 @@ export TOPOLOGY2_RESPONSES_BASE_URL
   --containers "$output_dir/modal-containers-deployed.json" \
   --function-info "$output_dir/modal-function-info.json" \
   --endpoint "$TOPOLOGY2_RESPONSES_BASE_URL" \
-  --preflight-report "$preflight_report")
+  --preflight-report "$preflight_report" \
+  --app-name "$app_name")
 
 "${modal[@]}" function logs "$function_ref" -f --timestamps \
   --show-function-id --show-container-id > "$output_dir/modal.log" 2>&1 &
@@ -93,6 +102,10 @@ cleanup() {
   "${modal[@]}" function logs "$function_ref" --tail 1000 --timestamps \
     --show-function-id --show-container-id \
     > "$output_dir/modal-tail.log" 2>&1 || true
+  (cd "$root" && PYTHONPATH=. python3 -m poc.native_lifecycle_control \
+    --output "$output_dir/runtime-identity.json" runtime \
+    --logs "$output_dir/modal.log" "$output_dir/modal-tail.log") \
+    >/dev/null 2>&1 || true
 
   stop_status=0
   if [[ -f "$output_dir/gpu-watchdog-stop-succeeded" ]]; then

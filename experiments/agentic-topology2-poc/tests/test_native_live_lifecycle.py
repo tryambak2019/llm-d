@@ -15,6 +15,7 @@ from poc.native_lifecycle_control import (
     lifecycle_report,
     validate_cleanup,
     validate_deployment,
+    validate_runtime_identity,
 )
 from poc.native_model_canary import (
     CANARY_VALUE,
@@ -35,7 +36,8 @@ def passing_preflight() -> dict:
         "expected": {
             name: LIVE_CONTRACT[name]
             for name in ("model", "model_revision", "runtime_image")
-        },
+        }
+        | {"native_responses": LIVE_CONTRACT["native_responses"]},
     }
 
 
@@ -48,7 +50,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             "name": FUNCTION_NAME,
             "gpus": [["L4", 1]],
             "memory_mib": 45_056,
-            "timeout": 600,
+            "timeout": 900,
             "max_containers": 1,
             "min_containers": None,
             "buffer_containers": None,
@@ -64,6 +66,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             [
                 {
                     "app_id": "ap-fresh",
+                    "description": "unique-native-app",
                     "state": "deployed",
                     "tasks": "0",
                 }
@@ -72,6 +75,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             function_info,
             endpoint,
             passing_preflight(),
+            "unique-native-app",
         )
         self.assertEqual(report["status"], "passed")
         self.assertFalse(report["gpu_allocated"])
@@ -85,6 +89,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             function_info,
             endpoint,
             passing_preflight(),
+            "unique-native-app",
         )
         self.assertEqual(failed["status"], "failed")
         self.assertIn("authenticated_endpoint", failed["errors"])
@@ -130,12 +135,21 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         ):
             inference_type.return_value.return_value = response
             report = run_canary(passing_preflight())
+            constructor = inference_type.call_args.kwargs
         rendered = json.dumps(report)
         self.assertEqual(report["status"], "passed")
         self.assertIsNone(report["failure"])
         self.assertNotIn("local-secret", rendered)
         self.assertNotIn("response-1", rendered)
         self.assertNotIn(CANARY_VALUE, rendered)
+        self.assertEqual(constructor["initial_tools"][0]["name"], "state_put")
+        self.assertEqual(
+            constructor["initial_tool_choice"],
+            {"type": "function", "name": "state_put"},
+        )
+        self.assertEqual(len(constructor["initial_tools"]), 1)
+        self.assertEqual(constructor["max_output_tokens"], 256)
+        self.assertFalse(constructor["enable_thinking"])
 
     def test_canary_classifies_value_error_without_recording_its_message(self):
         secret_text = "model-authored-secret"
@@ -212,6 +226,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
                     "actor_count": 5,
                 },
                 "cleanup-report.json": {"status": "passed"},
+                "runtime-identity.json": {"status": "passed"},
                 "gpu-window.json": {
                     "upper_bound_seconds": 120,
                     "watchdog_triggered": False,
@@ -223,6 +238,20 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             report = lifecycle_report(output)
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["cost"]["estimated_l4_usd"], 0.02472)
+
+    def test_runtime_identity_rejects_container_replacement_without_raw_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "modal.log"
+            log.write_text(
+                "fu-function ta-container-one first\n"
+                "fu-function ta-container-two replacement\n"
+            )
+            report = validate_runtime_identity([log])
+        rendered = json.dumps(report)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("single_container_identity", report["errors"])
+        self.assertNotIn("ta-container-one", rendered)
+        self.assertNotIn("fu-function", rendered)
 
     def test_bounded_runner_checks_authorization_before_modal_calls(self):
         script = (
@@ -238,6 +267,10 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         self.assertIn("trap cleanup EXIT", script)
         self.assertIn('app stop "$app_id" --yes', script)
         self.assertIn('sleep "$maximum_gpu_seconds"', script)
+        self.assertIn('app_name="$base_app_name-native-$run_id-$$"', script)
+        self.assertIn("unique per-run Modal App name already exists", script)
+        self.assertIn("serve_topology1_offload_24g_native", script)
+        self.assertIn("runtime-identity.json", script)
 
     def test_live_proxy_token_is_in_memory_and_deleted(self):
         token = SimpleNamespace(token_id="local-token-id", token_secret="local-secret")

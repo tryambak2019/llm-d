@@ -28,6 +28,11 @@ class LiveConfiguration:
     headers: dict[str, str] = field(repr=False)
     max_output_tokens: int
     timeout_seconds: float
+    enable_thinking: bool
+    temperature: float
+    top_p: float
+    top_k: int
+    seed: int
 
 
 def validate_preflight_report(report: dict[str, Any]) -> list[str]:
@@ -44,6 +49,8 @@ def validate_preflight_report(report: dict[str, Any]) -> list[str]:
     for name in ("model", "model_revision", "runtime_image"):
         if expected.get(name) != LIVE_CONTRACT[name]:
             errors.append(f"preflight {name} does not match the live contract")
+    if expected.get("native_responses") != LIVE_CONTRACT["native_responses"]:
+        errors.append("preflight native_responses does not match the live contract")
     return errors
 
 
@@ -75,13 +82,19 @@ def load_live_configuration(
         errors.append("MODAL_KEY and MODAL_SECRET are both required")
     if errors:
         raise ValueError("; ".join(errors))
+    native = LIVE_CONTRACT["native_responses"]
     base_url = urlunsplit((parsed.scheme, parsed.netloc, "", "", ""))
     return LiveConfiguration(
         base_url=base_url,
         model=model,
         headers={"Modal-Key": modal_key, "Modal-Secret": modal_secret},
-        max_output_tokens=int(LIVE_CONTRACT["max_tokens"]),
+        max_output_tokens=int(native["max_output_tokens"]),
         timeout_seconds=float(LIVE_CONTRACT["inference_timeout_seconds"]),
+        enable_thinking=bool(native["enable_thinking"]),
+        temperature=float(native["temperature"]),
+        top_p=float(native["top_p"]),
+        top_k=int(native["top_k"]),
+        seed=int(native["seed"]),
     )
 
 
@@ -125,6 +138,11 @@ def main() -> None:
         headers=configuration.headers,
         timeout=configuration.timeout_seconds,
         max_output_tokens=configuration.max_output_tokens,
+        enable_thinking=configuration.enable_thinking,
+        temperature=configuration.temperature,
+        top_p=configuration.top_p,
+        top_k=configuration.top_k,
+        seed=configuration.seed,
     )
     evidence = run(
         args.output_dir,
