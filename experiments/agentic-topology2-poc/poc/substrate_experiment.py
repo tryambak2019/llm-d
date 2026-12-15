@@ -137,7 +137,7 @@ def wait_ready(url: str, process: BackgroundProcess, timeout: float = 90) -> Non
         try:
             request_json("GET", url, timeout=1)
             return
-        except (HTTPStatusError, URLError, TimeoutError):
+        except (HTTPStatusError, URLError, TimeoutError, ConnectionError):
             time.sleep(0.25)
     raise TimeoutError(f"timed out waiting for {url}")
 

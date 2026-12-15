@@ -6,6 +6,7 @@ import stat
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from poc import topology2_gpu_authorization as authorization
@@ -17,6 +18,7 @@ from poc.topology2_gpu_lifecycle import (
     validate_signals,
 )
 from poc.topology2_gpu_rca import build_report
+from poc import substrate_experiment
 
 
 ROOT = Path(__file__).parents[1]
@@ -101,6 +103,17 @@ class AuthorizationTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_proxy_readiness_retries_connection_reset(self):
+        process = SimpleNamespace(
+            process=SimpleNamespace(poll=lambda: None), command=["kubectl-ate", "proxy"]
+        )
+        with mock.patch.object(
+            substrate_experiment,
+            "request_json",
+            side_effect=[ConnectionResetError("reset"), (200, {})],
+        ), mock.patch.object(substrate_experiment.time, "sleep"):
+            substrate_experiment.wait_ready("http://127.0.0.1/readyz", process)
+
     def test_deployment_requires_scale_zero_and_no_secrets(self):
         config = passing_config()
         function = {
