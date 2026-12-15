@@ -26,6 +26,45 @@ env:
   ROOT: experiments/agentic-topology2-poc
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      any: ${{ steps.filter.outputs.any }}
+      matrix: ${{ steps.filter.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Select images whose inputs changed
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          bridge=false
+          runtime=false
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            bridge=true
+            runtime=true
+          else
+            git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+              experiments/agentic-topology2-poc/Dockerfile.topology2-bridge \
+              experiments/agentic-topology2-poc/poc/topology2_gpu_bridge.py || bridge=true
+            git diff --quiet "$BEFORE" "$GITHUB_SHA" -- \
+              experiments/agentic-topology2-poc/Dockerfile.modal-topology2 || runtime=true
+          fi
+          matrix='{"include":[]}'
+          if [[ "$bridge" == true ]]; then
+            matrix="$(jq -c '.include += [{"component":"bridge","image":"llm-d-agentic-topology2-gpu-bridge","dockerfile":"experiments/agentic-topology2-poc/Dockerfile.topology2-bridge","platforms":"linux/amd64,linux/arm64"}]' <<<"$matrix")"
+          fi
+          if [[ "$runtime" == true ]]; then
+            matrix="$(jq -c '.include += [{"component":"runtime","image":"llm-d-agentic-topology2-gpu-runtime","dockerfile":"experiments/agentic-topology2-poc/Dockerfile.modal-topology2","platforms":"linux/amd64"}]' <<<"$matrix")"
+          fi
+          any=false
+          [[ "$bridge" == false && "$runtime" == false ]] || any=true
+          echo "any=$any" >> "$GITHUB_OUTPUT"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -40,20 +79,12 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python -m unittest tests.test_topology2_gpu_harness -v
 
   build:
-    needs: test
+    if: ${{ needs.changes.outputs.any == 'true' }}
+    needs: [changes, test]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - component: bridge
-            image: llm-d-agentic-topology2-gpu-bridge
-            dockerfile: experiments/agentic-topology2-poc/Dockerfile.topology2-bridge
-            platforms: linux/amd64,linux/arm64
-          - component: runtime
-            image: llm-d-agentic-topology2-gpu-runtime
-            dockerfile: experiments/agentic-topology2-poc/Dockerfile.modal-topology2
-            platforms: linux/amd64
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
