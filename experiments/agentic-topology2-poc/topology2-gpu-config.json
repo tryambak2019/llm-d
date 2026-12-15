@@ -19,7 +19,7 @@
   "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
   "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
   "source_revisions": {
-    "llmd": "4fa7473d842eec4ca89070f6ac2801c989c3e505",
+    "llmd": "0e10ab7cc7e741622f3e773664f809d48b53cf86",
     "router": "18d81701a89f7899fad6fbf4380ee90ccba76edf",
     "substrate": "56ef647b01c95e155a6e15bf8f68b27d3be9925f"
   },
