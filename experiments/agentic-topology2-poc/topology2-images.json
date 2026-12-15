@@ -10,11 +10,11 @@
       "workflow_run": "https://github.com/tryambak2019/llm-d-router/actions/runs/49642337828"
     },
     "substrate_ateapi": {
-      "source_revision": "b41131cdc41cdc0edae7f9422c0c23c860069ae2",
-      "reference": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:c2ad1ed830d0277ddbe4b62f3b6056fbf1a908fa01568cf43558308816f4d8b0",
+      "source_revision": "56ef647b01c95e155a6e15bf8f68b27d3be9925f",
+      "reference": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
       "platform": "linux/amd64",
       "qualification_platform": "linux/arm64",
-      "workflow_run": "https://github.com/tryambak2019/substrate/actions/runs/49634648272"
+      "workflow_run": "https://github.com/tryambak2019/substrate/actions/runs/49644438805"
     }
   }
 }

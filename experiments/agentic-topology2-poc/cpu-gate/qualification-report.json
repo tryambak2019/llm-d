@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "deployed-topology2-zero-gpu-integration",
   "status": "passed",
-  "qualified_at": "2026-12-15T20:49:45Z",
+  "qualified_at": "2026-12-15T20:57:32Z",
   "scope": "CPU-only Router-to-Substrate identity, observation, policy, and actor-control closure; GPU inference and KV movement are excluded",
   "assumptions": [
     "kind-llmd-agentic-poc is the intended local qualification cluster",
@@ -44,18 +44,18 @@
       "final_state": "ACTOR_STATE_SUSPENDED"
     },
     "signals": [
-      {"sequence": 1, "kind": "session_waits", "wait_ms": 1},
-      {"sequence": 2, "kind": "inference_pool_saturation"},
-      {"sequence": 3, "kind": "tool_call_started", "decision": "resume", "reason": "tool_call"},
-      {"sequence": 4, "kind": "turn_ended", "decision": "none", "reason": "natural"},
-      {"sequence": 5, "kind": "session_waits", "wait_ms": 2993, "decision": "suspend", "reason": "model_wait"},
-      {"sequence": 6, "kind": "inference_pool_saturation"},
-      {"sequence": 7, "kind": "turn_ended", "decision": "none", "reason": "natural"}
+      {"sequence": 8, "kind": "session_waits", "wait_ms": 1, "duplicate_receipt_count": 2},
+      {"sequence": 9, "kind": "inference_pool_saturation"},
+      {"sequence": 10, "kind": "tool_call_started", "decision": "resume", "reason": "tool_call"},
+      {"sequence": 11, "kind": "turn_ended", "decision": "none", "reason": "natural"},
+      {"sequence": 12, "kind": "session_waits", "wait_ms": 2983, "decision": "suspend", "reason": "model_wait"},
+      {"sequence": 13, "kind": "inference_pool_saturation"},
+      {"sequence": 14, "kind": "turn_ended", "decision": "none", "reason": "natural"}
     ],
     "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
-    "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:c2ad1ed830d0277ddbe4b62f3b6056fbf1a908fa01568cf43558308816f4d8b0",
+    "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
     "router_workflow": "https://github.com/tryambak2019/llm-d-router/actions/runs/49642337828",
-    "substrate_workflow": "https://github.com/tryambak2019/substrate/actions/runs/49634648272"
+    "substrate_workflow": "https://github.com/tryambak2019/substrate/actions/runs/49644438805"
   },
   "scores": {
     "pre_gpu_gate": {"earned": 10, "possible": 10, "reason": "every declared CPU-only acceptance check passed"},
