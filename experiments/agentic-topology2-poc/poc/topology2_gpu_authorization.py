@@ -71,10 +71,21 @@ def evaluate(
     checks["fresh_integrated_report"] = 0 <= report_age_seconds <= int(
         config["bounds"]["maximum_preflight_age_seconds"]
     )
+    qualification_checks = qualification.get("checks") or {}
+    positive_qualification_checks = {
+        name: value for name, value in qualification_checks.items()
+        if name != "gpu_workload_scheduled"
+    }
     checks["deployed_cpu_gate_passed"] = (
         qualification.get("stage") == "deployed-topology2-zero-gpu-integration"
         and qualification.get("status") == "passed"
-        and all((qualification.get("checks") or {}).values())
+        and bool(positive_qualification_checks)
+        and all(value is True for value in positive_qualification_checks.values())
+        and qualification_checks.get("gpu_workload_scheduled") is False
+        and all(
+            value is True
+            for value in (qualification.get("first_principles_acceptance") or {}).values()
+        )
     )
     expected_images = {
         "router_epp": config.get("router_image"),

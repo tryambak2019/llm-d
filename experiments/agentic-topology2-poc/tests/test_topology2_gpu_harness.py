@@ -61,7 +61,7 @@ class AuthorizationTests(unittest.TestCase):
         result = authorization.evaluate(
             config,
             integrated(config),
-            {"stage": "deployed-topology2-zero-gpu-integration", "status": "passed", "checks": {"x": True}},
+            {"stage": "deployed-topology2-zero-gpu-integration", "status": "passed", "checks": {"x": True, "gpu_workload_scheduled": False}, "first_principles_acceptance": {"no_gpu": True}},
             {"llmd": ROOT, "router": ROOT, "substrate": ROOT},
             report_age_seconds=1,
         )
@@ -77,7 +77,7 @@ class AuthorizationTests(unittest.TestCase):
         result = authorization.evaluate(
             config,
             integrated(config),
-            {"stage": "deployed-topology2-zero-gpu-integration", "status": "passed", "checks": {"deployed": True}},
+            {"stage": "deployed-topology2-zero-gpu-integration", "status": "passed", "checks": {"deployed": True, "gpu_workload_scheduled": False}, "first_principles_acceptance": {"no_gpu": True}},
             {"llmd": ROOT, "router": ROOT, "substrate": ROOT},
             report_age_seconds=1,
         )
