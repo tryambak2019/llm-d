@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="600" viewBox="0 0 1040 600" role="img" aria-labelledby="title description">
+<title id="title">CPU KV retention replay TTFT</title>
+<desc id="description">Grouped bars compare four replay time-to-first-token measurements in two independent lifecycles. Every replay restored exactly 8,128 external-hit tokens and 932,184,064 bytes.</desc>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<style>:root{--bg:#fff;--fg:#172033;--muted:#596579;--grid:#d9dee8;--track:#edf0f5}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9da7b5;--grid:#30363d;--track:#21262d}}
+text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
+.title{font-size:22px;font-weight:650}.subtitle{font-size:14px;fill:var(--muted)}
+.heading{font-size:14px;font-weight:650}.label{font-size:14px}.small{font-size:12px;fill:var(--muted)}
+.value{font-size:13px;font-weight:650}.inverse{fill:#fff}.grid{stroke:var(--grid);stroke-width:1}
+.axis{stroke:var(--muted);stroke-width:1.25}.track{fill:var(--track)}</style>
+<text class="title" x="520.0" y="34" text-anchor="middle">CPU KV retention replay TTFT</text>
+<text class="subtitle" x="520" y="59" text-anchor="middle">8/8 complete replays; negative control: zero hits and zero load bytes.</text>
+<text class="label" x="24" y="295.0" text-anchor="middle" transform="rotate(-90 24 295.0)">TTFT (seconds)</text>
+<line class="grid" x1="90" y1="480.00" x2="995" y2="480.00"/>
+<text class="small" x="78" y="484.00" text-anchor="end">0.0</text>
+<line class="grid" x1="90" y1="418.33" x2="995" y2="418.33"/>
+<text class="small" x="78" y="422.33" text-anchor="end">0.1</text>
+<line class="grid" x1="90" y1="356.67" x2="995" y2="356.67"/>
+<text class="small" x="78" y="360.67" text-anchor="end">0.2</text>
+<line class="grid" x1="90" y1="295.00" x2="995" y2="295.00"/>
+<text class="small" x="78" y="299.00" text-anchor="end">0.3</text>
+<line class="grid" x1="90" y1="233.33" x2="995" y2="233.33"/>
+<text class="small" x="78" y="237.33" text-anchor="end">0.4</text>
+<line class="grid" x1="90" y1="171.67" x2="995" y2="171.67"/>
+<text class="small" x="78" y="175.67" text-anchor="end">0.5</text>
+<line class="grid" x1="90" y1="110.00" x2="995" y2="110.00"/>
+<text class="small" x="78" y="114.00" text-anchor="end">0.6</text>
+<text class="label" x="203.12" y="510" text-anchor="middle">Execution 1</text>
+<rect x="137.12" y="275.48" width="66" height="204.52" rx="3" fill="#2563eb"/>
+<text class="value" x="170.12" y="268.48" text-anchor="middle">0.332</text>
+<rect x="203.12" y="199.46" width="66" height="280.54" rx="3" fill="#0891b2"/>
+<text class="value" x="236.12" y="192.46" text-anchor="middle">0.455</text>
+<text class="label" x="429.38" y="510" text-anchor="middle">Execution 2</text>
+<rect x="363.38" y="279.60" width="66" height="200.40" rx="3" fill="#2563eb"/>
+<text class="value" x="396.38" y="272.60" text-anchor="middle">0.325</text>
+<rect x="429.38" y="205.20" width="66" height="274.80" rx="3" fill="#0891b2"/>
+<text class="value" x="462.38" y="198.20" text-anchor="middle">0.446</text>
+<text class="label" x="655.62" y="510" text-anchor="middle">Execution 3</text>
+<rect x="589.62" y="282.56" width="66" height="197.44" rx="3" fill="#2563eb"/>
+<text class="value" x="622.62" y="275.56" text-anchor="middle">0.320</text>
+<rect x="655.62" y="202.25" width="66" height="277.75" rx="3" fill="#0891b2"/>
+<text class="value" x="688.62" y="195.25" text-anchor="middle">0.450</text>
+<text class="label" x="881.88" y="510" text-anchor="middle">Execution 4</text>
+<rect x="815.88" y="293.52" width="66" height="186.48" rx="3" fill="#2563eb"/>
+<text class="value" x="848.88" y="286.52" text-anchor="middle">0.302</text>
+<rect x="881.88" y="169.62" width="66" height="310.38" rx="3" fill="#0891b2"/>
+<text class="value" x="914.88" y="162.62" text-anchor="middle">0.503</text>
+<rect x="300" y="69" width="16" height="16" rx="2" fill="#2563eb"/>
+<text class="label" x="324" y="82">Lifecycle 1 · forward</text>
+<rect x="565" y="69" width="16" height="16" rx="2" fill="#0891b2"/>
+<text class="label" x="589" y="82">Lifecycle 2 · reverse</text>
+<text class="small" x="90" y="535">Exact result per replay: 8,128 external-hit tokens · 932,184,064 load bytes</text>
+<text class="heading" x="90" y="570">Decision:</text>
+<text class="label" x="160" y="570">bounded retention is feasible; session-directed demote/prefetch remains unproven.</text>
+</svg>

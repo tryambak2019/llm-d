@@ -1,0 +1,73 @@
+{
+  "requirements": [
+    {
+      "effect": "Trusted tenant and session root",
+      "id": "identity",
+      "name": "Authenticated actor session key",
+      "owner": "Gateway + Substrate",
+      "status": "partial"
+    },
+    {
+      "effect": "Ordered advisory delivery",
+      "id": "transport",
+      "name": "Versioned cross-plane signal stream",
+      "owner": "Router + Substrate",
+      "status": "missing"
+    },
+    {
+      "effect": "Suspend actor on long wait",
+      "id": "signal-1",
+      "name": "Model wait with estimate",
+      "owner": "Router",
+      "status": "partial"
+    },
+    {
+      "effect": "Resume actor before dispatch",
+      "id": "signal-2",
+      "name": "Tool call started",
+      "owner": "Router",
+      "status": "partial"
+    },
+    {
+      "effect": "Keep actor or mark idle",
+      "id": "signal-3",
+      "name": "Turn ended with reason",
+      "owner": "Router",
+      "status": "partial"
+    },
+    {
+      "effect": "Hold resumes; size warm buffer",
+      "id": "signal-4",
+      "name": "InferencePool saturation",
+      "owner": "Router",
+      "status": "missing"
+    },
+    {
+      "effect": "Archive session; demote KV",
+      "id": "signal-5",
+      "name": "Actor suspended",
+      "owner": "Substrate",
+      "status": "partial"
+    },
+    {
+      "effect": "Prefetch session KV",
+      "id": "signal-6",
+      "name": "Actor resuming",
+      "owner": "Substrate",
+      "status": "partial"
+    },
+    {
+      "effect": "Close session; release KV",
+      "id": "signal-7",
+      "name": "Actor deleted or crashed",
+      "owner": "Substrate",
+      "status": "missing"
+    }
+  ],
+  "schema_version": 1,
+  "status_meaning": {
+    "missing": "No integrated contract path is demonstrated",
+    "partial": "A component mechanism is demonstrated, but the specified cross-plane contract is not integrated",
+    "verified": "The specified cross-plane contract and effect are demonstrated end to end"
+  }
+}

@@ -12,6 +12,22 @@
 - **Publication:** Security-reduced reports with SHA-256 bindings to retained
   local evidence
 
+## Topology 1 baseline carried forward
+
+Topology 1 established the actor-lifecycle trade-off between keeping actors
+running and suspending them during inference. That result motivates the
+cross-plane contracts assessed below; it does not itself establish KV control.
+
+![Topology 1 comparison of the always-on and wake-on-completion critical paths, actor-active timelines, actor-worker time, and completion time.](../agentic-lifecycle-poc/artifacts/modal-topology1-actors/topology1-resource-latency-tradeoff.svg)
+
+## Roadmap and contract coverage
+
+![Coverage matrix for authenticated identity, transport, and the seven proposed Topology 2 signals.](evidence/review-plots/protocol-contract-coverage.svg)
+
+**Roadmap decision:** component mechanisms exist for six requirements, but no
+specified cross-plane contract is fully integrated. Identity and transport are
+the prerequisites for completing and testing the seven signals.
+
 ## Bounded live path
 
 ```text
@@ -22,6 +38,28 @@ live native Responses call
   -> function_call_output continuation
   -> final model response
 ```
+
+![Actor worker time, lifecycle overhead, attempts, operations, effects, committed replay, and restart recovery for the bounded live lifecycle.](evidence/review-plots/live-mechanism-accounting.svg)
+
+**Contract decision:** the causal and recovery contracts work in the bounded
+run. The larger lifecycle-overhead component is descriptive, not a production
+latency conclusion; optimization should follow repeated integrated runs.
+
+## KV retention feasibility
+
+![Replay TTFT for forward and reverse replay orders across two independent CPU KV retention lifecycles.](evidence/review-plots/kv-retention-feasibility.svg)
+
+**Feasibility decision:** the connector retained and restored every tested
+prefix under the fixed pressure workload. This supports the bounded storage
+contract, but it does not prove session-directed demotion or prefetch.
+
+## Safety budget feasibility
+
+![GPU-time and cost utilization relative to the predeclared native and KV lifecycle caps.](evidence/review-plots/bounded-budget-utilization.svg)
+
+**Experiment decision:** the bounded studies fit their safety ceilings with
+headroom. Those ceilings are experiment controls, not production cost or
+capacity targets.
 
 ## Demonstrated
 

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="500" viewBox="0 0 1040 500" role="img" aria-labelledby="title description">
+<title id="title">Bounded live mechanism accounting</title>
+<desc id="description">One live five-actor lifecycle used 5.061 seconds of actor worker time and 8.753 seconds of lifecycle overhead, with six attempts, five operations, five effects, one duplicate replay, and one restart recovery.</desc>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<style>:root{--bg:#fff;--fg:#172033;--muted:#596579;--grid:#d9dee8;--track:#edf0f5}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9da7b5;--grid:#30363d;--track:#21262d}}
+text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
+.title{font-size:22px;font-weight:650}.subtitle{font-size:14px;fill:var(--muted)}
+.heading{font-size:14px;font-weight:650}.label{font-size:14px}.small{font-size:12px;fill:var(--muted)}
+.value{font-size:13px;font-weight:650}.inverse{fill:#fff}.grid{stroke:var(--grid);stroke-width:1}
+.axis{stroke:var(--muted);stroke-width:1.25}.track{fill:var(--track)}</style>
+<text class="title" x="520.0" y="34" text-anchor="middle">Bounded live mechanism accounting</text>
+<text class="subtitle" x="520" y="59" text-anchor="middle">One bounded lifecycle; descriptive accounting, not a latency benchmark.</text>
+<rect class="track" x="70" y="140" width="900" height="64" rx="4"/>
+<rect x="70" y="140" width="329.75" height="64" rx="4" fill="#2563eb"/>
+<rect x="399.75" y="140" width="570.25" height="64" rx="4" fill="#7c3aed"/>
+<text class="value inverse" x="234.87" y="177" text-anchor="middle">Actor worker 5.061s</text>
+<text class="value inverse" x="684.87" y="177" text-anchor="middle">Lifecycle overhead 8.753s</text>
+<text class="small" x="70" y="228">Accounted lifecycle time: 13.814s</text>
+<rect class="track" x="75.00" y="285" width="158" height="90" rx="5"/>
+<text class="title" x="154.00" y="324" text-anchor="middle">6</text>
+<text class="small" x="154.00" y="351" text-anchor="middle">Attempts</text>
+<rect class="track" x="258.00" y="285" width="158" height="90" rx="5"/>
+<text class="title" x="337.00" y="324" text-anchor="middle">5</text>
+<text class="small" x="337.00" y="351" text-anchor="middle">Operations</text>
+<rect class="track" x="441.00" y="285" width="158" height="90" rx="5"/>
+<text class="title" x="520.00" y="324" text-anchor="middle">5</text>
+<text class="small" x="520.00" y="351" text-anchor="middle">Durable effects</text>
+<rect class="track" x="624.00" y="285" width="158" height="90" rx="5"/>
+<text class="title" x="703.00" y="324" text-anchor="middle">1</text>
+<text class="small" x="703.00" y="351" text-anchor="middle">Committed replay</text>
+<rect class="track" x="807.00" y="285" width="158" height="90" rx="5"/>
+<text class="title" x="886.00" y="324" text-anchor="middle">1</text>
+<text class="small" x="886.00" y="351" text-anchor="middle">Restart recovery</text>
+<text class="heading" x="70" y="445">Decision:</text>
+<text class="label" x="140" y="445">causal and recovery contracts work; repeat integrated runs before optimizing overhead.</text>
+</svg>
