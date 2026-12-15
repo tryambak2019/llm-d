@@ -167,6 +167,7 @@ def serve_topology2_inference() -> None:
         "8000",
         "--tensor-parallel-size",
         "1",
+        "--enforce-eager",
         "--enable-auto-tool-choice",
         "--tool-call-parser=hermes",
         "--reasoning-parser=qwen3",
