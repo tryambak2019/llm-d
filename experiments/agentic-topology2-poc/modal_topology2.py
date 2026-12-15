@@ -26,7 +26,9 @@ if "@sha256:" not in IMAGE:
 
 MODEL_MOUNT = Path("/models")
 MODEL_DIR = MODEL_MOUNT / "qwen3-1.7b"
-runtime_image = modal.Image.from_registry(IMAGE)
+runtime_image = modal.Image.from_registry(IMAGE).add_local_file(
+    CONFIG_PATH, "/root/topology2-gpu-config.json"
+)
 model_volume = modal.Volume.from_name(
     CONFIG["model_volume"], create_if_missing=False, version=2
 )

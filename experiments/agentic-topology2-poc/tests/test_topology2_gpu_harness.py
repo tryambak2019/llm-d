@@ -249,6 +249,8 @@ class SeparationTests(unittest.TestCase):
         self.assertIn("serve_topology2_inference", source)
         self.assertIn('"control_plane_embedded": False', source)
         self.assertIn("topology2_gpu_vllm_metrics", source)
+        self.assertIn("add_local_file", source)
+        self.assertIn('"/root/topology2-gpu-config.json"', source)
         self.assertNotIn("llm-d-epp", source)
         self.assertNotIn("serve_topology1", source)
 
