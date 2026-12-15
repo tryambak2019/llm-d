@@ -587,16 +587,21 @@ through verified Gateway identity, one EPP, Agent Substrate lifecycle events,
 and a session-addressable KV controller.
 
 `pre-gpu-gate-config.json` is the fail-closed contract for the next integrated
-Topology 2 run. It requires a passing zero-GPU capability report, a passing
-one-EPP kind report, clean source identities, the router candidate commit, all
-identity/Substrate/Thunder/delete/restart assertions, and the declared EPP and
-vLLM metric families. Generate the report locally with:
+Topology 2 run. It requires the real CPU-only runtime gate, clean pinned source
+identities, authenticated router-to-Substrate gRPC, signals 1–4 from router
+hooks, Substrate policy driving actor control, actor JWT verification, mTLS,
+and gap fail-closed behavior. Generate the runtime evidence and final report:
 
 ```bash
+PYTHONPATH=. python3 -m poc.zero_gpu_runtime_gate \
+  --router-source <llm-d-router-checkout> \
+  --substrate-source <agent-substrate-checkout> \
+  --output <real-zero-gpu-runtime.json>
+
 PYTHONPATH=. python3 -m poc.pre_gpu_gate \
   --capability-report <zero-gpu-capability.json> \
   --protocol-model-report <zero-gpu-protocol-model.json> \
-  --kind-gate-report <one-epp-kind-gate.json> \
+  --runtime-report <real-zero-gpu-runtime.json> \
   --llmd-source <llm-d-checkout> \
   --router-source <llm-d-router-checkout> \
   --substrate-source <agent-substrate-checkout> \
@@ -604,11 +609,8 @@ PYTHONPATH=. python3 -m poc.pre_gpu_gate \
 ```
 
 The live wrapper additionally requires that report through
-`--integrated-preflight-report`. The present Modal contract intentionally
-declares `integrated_topology2_cross_plane: false`, so it cannot pass this gate:
-it remains an automatic CPU-KV mechanism endpoint with embedded Topology 1 EPP.
-Changing the boolean without replacing that runtime and producing the kind
-evidence is insufficient because every independent check still has to pass.
+`--integrated-preflight-report`. This report authorizes only the next bounded
+GPU validation; it does not claim that GPU inference has already run.
 
 Future bounded runs pin eight physical CPU cores, an equal CPU hard limit,
 44 GiB requested and limited memory, a two-second scale-down window, Modal

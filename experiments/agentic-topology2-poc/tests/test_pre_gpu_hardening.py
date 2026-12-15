@@ -66,7 +66,7 @@ class PreGpuHardeningTest(unittest.TestCase):
         self.assertEqual(report["status"], "failed")
         self.assertEqual(report["primary_category"], "insufficient_evidence")
 
-    def test_integrated_gate_fails_closed_for_current_modal_scope(self):
+    def test_integrated_gate_rejects_non_runtime_evidence(self):
         capability = {"status": "passed", "gpu_allocated": False}
         protocol_model = run_protocol_model()
         contract = json.loads(
@@ -95,7 +95,7 @@ class PreGpuHardeningTest(unittest.TestCase):
                 {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
             )
         self.assertEqual(report["status"], "failed")
-        self.assertIn("integrated_runtime_declared", report["errors"])
+        self.assertIn("runtime_gate_stage", report["errors"])
         self.assertFalse(report["gpu_allocated"])
 
     def test_integrated_gate_checks_all_pinned_repositories(self):

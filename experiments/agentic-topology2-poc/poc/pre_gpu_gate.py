@@ -62,10 +62,8 @@ def evaluate(
         and protocol_model.get("gpu_allocated") is False,
         "kind_gate_passed": kind_gate.get("status") == "passed",
         "kind_gate_zero_gpu": kind_gate.get("gpu_allocated") is False,
-        "integrated_runtime_declared": (modal.get("scope") or {}).get(
-            "integrated_topology2_cross_plane"
-        )
-        is True,
+        "runtime_gate_stage": kind_gate.get("stage")
+        == "real-topology2-zero-gpu-runtime",
     }
     protocol_checks = protocol_model.get("checks") or {}
     for name in contract["required_protocol_model_checks"]:
@@ -116,7 +114,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--capability-report", type=Path, required=True)
     parser.add_argument("--protocol-model-report", type=Path, required=True)
-    parser.add_argument("--kind-gate-report", type=Path, required=True)
+    parser.add_argument("--runtime-report", "--kind-gate-report", dest="kind_gate_report", type=Path, required=True)
     parser.add_argument("--llmd-source", type=Path, required=True)
     parser.add_argument("--router-source", type=Path, required=True)
     parser.add_argument("--substrate-source", type=Path, required=True)

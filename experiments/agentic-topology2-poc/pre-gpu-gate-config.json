@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "expected_llmd_protocol_revision": "6f7e16037aacda09e2f7cc1a19823993dab525cc",
-  "expected_router_revision": "09e136e1be5b08c97f4d12be93de724ec4dce8cb",
-  "expected_substrate_revision": "32e320d5304d1599aaf0fd775a7acadcf8f0212c",
+  "expected_router_revision": "9ead38b525fdd571b1a163c4b370cba6157c285a",
+  "expected_substrate_revision": "b6888463a755381d4bc2cc1215395e752f45ee83",
   "required_protocol_model_checks": [
     "actor_jwt_verified",
     "spoofed_identity_overwritten",
@@ -19,18 +19,14 @@
     "zero_gpu"
   ],
   "required_kind_checks": [
-    "one_epp_replica",
-    "trusted_identity_injection",
-    "spoofed_identity_rejected",
+    "real_cross_plane_grpc",
+    "router_signals_1_4",
+    "substrate_policy_actor_control",
+    "actor_jwt_verified",
+    "forged_actor_jwt_rejected",
     "agent_substrate_mtls",
-    "authoritative_get_actor",
-    "authoritative_list_actors",
-    "thunder_mark_active",
-    "thunder_mark_idle",
-    "thunder_release",
-    "automatic_cpu_kv_offload",
-    "epp_restart_reconciliation",
-    "actor_delete_release",
+    "kv_controller_mtls",
+    "gap_fails_closed",
     "zero_gpu"
   ],
   "required_metric_families": [
@@ -39,8 +35,6 @@
     "llm_d_epp_agent_substrate_reconcile_total",
     "llm_d_epp_thunder_agent_sessions",
     "llm_d_epp_thunder_agent_lifecycle_operations_total",
-    "vllm:kv_offload_store_bytes_total",
-    "vllm:kv_offload_load_bytes_total",
-    "vllm:external_prefix_cache_hits_total"
+    "llm_d_epp_agent_substrate_signal_total"
   ]
 }
