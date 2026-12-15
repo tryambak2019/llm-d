@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import signal
 import subprocess
 import threading
 import time
@@ -214,14 +213,6 @@ def serve_topology2_inference() -> None:
         target=_sample_metrics, args=(metrics_stop,), daemon=True
     )
     metrics_thread.start()
-    try:
-        process.wait()
-    finally:
-        metrics_stop.set()
-        metrics_thread.join(timeout=5)
-        if process.poll() is None:
-            process.send_signal(signal.SIGTERM)
-            try:
-                process.wait(timeout=30)
-            except subprocess.TimeoutExpired:
-                process.kill()
+    # Modal marks the web server ready only after this launcher returns.
+    # Container teardown owns termination of the child server and sampler.
+    return None

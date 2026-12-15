@@ -252,6 +252,7 @@ class SeparationTests(unittest.TestCase):
         self.assertIn("add_local_file", source)
         self.assertIn('"/root/topology2-gpu-config.json"', source)
         self.assertIn('"--enforce-eager"', source)
+        self.assertNotIn("process.wait()", source)
         self.assertNotIn("llm-d-epp", source)
         self.assertNotIn("serve_topology1", source)
 
