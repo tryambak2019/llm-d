@@ -6,10 +6,11 @@ import argparse
 import json
 import re
 import threading
+from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from .native_inference import NativeResponsesInference
 from .substrate_causal_gate import run
@@ -50,7 +51,7 @@ class NativeFixture:
 
         prompt = request.get("input")
         if not isinstance(prompt, str):
-            raise ValueError("initial input must be text")
+            raise TypeError("initial input must be text")
         match = re.search(r"value '([^']+)'", prompt)
         if match is None:
             raise ValueError("fixture prompt lacks an explicit value")
@@ -83,7 +84,7 @@ def serve_fixture(fixture: NativeFixture) -> Iterator[str]:
                 response = fixture.respond(request)
                 encoded = json.dumps(response).encode()
                 self.send_response(200)
-            except (ValueError, json.JSONDecodeError) as error:
+            except (TypeError, ValueError, json.JSONDecodeError) as error:
                 encoded = json.dumps({"error": str(error)}).encode()
                 self.send_response(400)
             self.send_header("Content-Type", "application/json")
@@ -112,6 +113,7 @@ def main() -> None:
     parser.add_argument("--actor-prefix", default="topology2-agent")
     parser.add_argument("--atespace", default="llm-d-agentic-topology2")
     parser.add_argument("--ate-cli", required=True)
+    parser.add_argument("--substrate-source", type=Path, required=True)
     parser.add_argument("--kube-context", default="kind-llmd-agentic-poc")
     parser.add_argument("--actor-port-base", type=int, default=8500)
     parser.add_argument(
@@ -126,6 +128,7 @@ def main() -> None:
             actor_prefix=args.actor_prefix,
             atespace=args.atespace,
             ate_cli=args.ate_cli,
+            substrate_source=args.substrate_source,
             context=args.kube_context,
             actor_port_base=args.actor_port_base,
             inference=NativeResponsesInference(base_url, "synthetic-protocol-fixture"),

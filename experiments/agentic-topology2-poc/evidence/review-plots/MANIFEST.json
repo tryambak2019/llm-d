@@ -1,0 +1,18 @@
+{
+  "generator": "poc.plot_topology2_review",
+  "inputs": {
+    "contract": "76133502963eccc3390198041a0fc89fcee8f8f1c33c648f245aa71815fa66c8",
+    "kv_aggregate": "2ef15a360c2fdf90c146e08f5cf3a019519cbdcc49bf16f5ddb58737c2a49031",
+    "kv_config": "baecfe285d0ab2c48e04cfb150f37075ce41a9869ef3a58e325a402fc5ed795c",
+    "kv_lifecycle_1": "c48116c99fb252d8c5996e4a7e06f5746373b00d425d8d29b0bd30f52043c5df",
+    "kv_lifecycle_2": "ead77a27d02ff4700af3d967c63c0653faf362031cf5f2fd353887ab0d0e0041",
+    "native": "0a7110d1747b84ce07a0d0d52fb95183723f558741878986d33d21ff6641d601"
+  },
+  "outputs": {
+    "bounded-budget-utilization.svg": "e7834b2c9f5de5eac342bf3ae4a2b3a7f8e840ced36aaaa32e67173665f14085",
+    "kv-retention-feasibility.svg": "dbba7afd364cbec9dd481187264a5806c551f4147e69f629c6a5cc920446636b",
+    "live-mechanism-accounting.svg": "19f1586a6bd5f6fa0eb136a442d85c2518dccb9164ea0f981aaacabc41453f9e",
+    "protocol-contract-coverage.svg": "9d8a9bf6a4f6403b9b7de8625a5c525b458f7366d3183c8cc998b5451cff08b9"
+  },
+  "schema_version": 1
+}

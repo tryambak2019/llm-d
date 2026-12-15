@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="600" viewBox="0 0 1040 600" role="img" aria-labelledby="title description">
+<title id="title">Bounded run budget utilization</title>
+<desc id="description">Five horizontal bars compare measured upper bounds or estimated costs with their predeclared caps. Every value uses less than half of its cap.</desc>
+<rect width="100%" height="100%" fill="var(--bg)"/>
+<style>:root{--bg:#fff;--fg:#172033;--muted:#596579;--grid:#d9dee8;--track:#edf0f5}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9da7b5;--grid:#30363d;--track:#21262d}}
+text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
+.title{font-size:22px;font-weight:650}.subtitle{font-size:14px;fill:var(--muted)}
+.heading{font-size:14px;font-weight:650}.label{font-size:14px}.small{font-size:12px;fill:var(--muted)}
+.value{font-size:13px;font-weight:650}.inverse{fill:#fff}.grid{stroke:var(--grid);stroke-width:1}
+.axis{stroke:var(--muted);stroke-width:1.25}.track{fill:var(--track)}</style>
+<text class="title" x="520.0" y="34" text-anchor="middle">Bounded run budget utilization</text>
+<text class="subtitle" x="520" y="59" text-anchor="middle">Safety ceilings, not production targets; KV estimate excludes CPU billing.</text>
+<text class="label" x="267" y="145" text-anchor="end">Native GPU time</text>
+<rect class="track" x="285" y="120" width="640" height="38" rx="4"/>
+<rect x="285" y="120" width="258.13" height="38" rx="4" fill="#15803d"/>
+<text class="value inverse" x="297" y="145">40.3%</text>
+<text class="small" x="940" y="145">242s / 600s</text>
+<text class="label" x="267" y="221" text-anchor="end">Native L4 cost</text>
+<rect class="track" x="285" y="196" width="640" height="38" rx="4"/>
+<rect x="285" y="196" width="236.34" height="38" rx="4" fill="#15803d"/>
+<text class="value inverse" x="297" y="221">36.9%</text>
+<text class="small" x="940" y="221">$0.050 / $0.135</text>
+<text class="label" x="267" y="297" text-anchor="end">KV aggregate GPU time</text>
+<rect class="track" x="285" y="272" width="640" height="38" rx="4"/>
+<rect x="285" y="272" width="285.33" height="38" rx="4" fill="#15803d"/>
+<text class="value inverse" x="297" y="297">44.6%</text>
+<text class="small" x="940" y="297">535s / 1200s</text>
+<text class="label" x="267" y="373" text-anchor="end">KV aggregate L4 cost</text>
+<rect class="track" x="285" y="348" width="640" height="38" rx="4"/>
+<rect x="285" y="348" width="261.24" height="38" rx="4" fill="#15803d"/>
+<text class="value inverse" x="297" y="373">40.8%</text>
+<text class="small" x="940" y="373">$0.110 / $0.270</text>
+<text class="label" x="267" y="449" text-anchor="end">KV aggregate non-CPU cost</text>
+<rect class="track" x="285" y="424" width="640" height="38" rx="4"/>
+<rect x="285" y="424" width="259.95" height="38" rx="4" fill="#15803d"/>
+<text class="value inverse" x="297" y="449">40.6%</text>
+<text class="small" x="940" y="449">$0.162 / $0.400</text>
+<text class="heading" x="70" y="555">Decision:</text>
+<text class="label" x="140" y="555">the bounded experiments fit their safety budgets; these ceilings do not establish production economics.</text>
+</svg>

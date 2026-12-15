@@ -94,9 +94,11 @@ def run(
     actor_prefix: str,
     atespace: str,
     ate_cli: str,
+    substrate_source: Path,
     context: str,
     actor_port_base: int,
     inference: Any | None = None,
+    record_response_text: bool = True,
     stage: str = "real-substrate-causal-gate",
     scope: str = (
         "typed deterministic inference -> validated dispatch -> real Agent "
@@ -315,25 +317,25 @@ def run(
                     key: counts_after[actor][key] - counts_after_negative[actor][key]
                     for key in counts_after[actor]
                 }
-                per_actor.append(
-                    {
-                        "actor": actor,
-                        "actor_uid": metadata[actor]["actor_uid"],
-                        "turn_id": record["turn_id"],
-                        "tool_call_id": record["result"]["tool_call_id"],
-                        "tool_result_duplicate": record["result"]["tool_result"][
-                            "duplicate"
-                        ],
-                        "continuation_output": record["result"]["output"],
-                        "recovered_after_restart": bool(
-                            record.get("recovered_after_restart")
-                        ),
-                        "history_roles": [item["role"] for item in history],
-                        "turn_status": turn["status"],
-                        "stored_state": state,
-                        "operation_delta": delta,
-                    }
-                )
+                actor_result = {
+                    "actor": actor,
+                    "actor_uid": metadata[actor]["actor_uid"],
+                    "turn_id": record["turn_id"],
+                    "tool_call_id": record["result"]["tool_call_id"],
+                    "tool_result_duplicate": record["result"]["tool_result"][
+                        "duplicate"
+                    ],
+                    "recovered_after_restart": bool(
+                        record.get("recovered_after_restart")
+                    ),
+                    "history_roles": [item["role"] for item in history],
+                    "turn_status": turn["status"],
+                    "stored_state": state,
+                    "operation_delta": delta,
+                }
+                if record_response_text:
+                    actor_result["continuation_output"] = record["result"]["output"]
+                per_actor.append(actor_result)
 
             suspend_all(ate_cli, context, atespace, actor_names)
             ended_at = now()
@@ -475,7 +477,7 @@ def run(
                     [
                         "git",
                         "-C",
-                        "/Users/happyuser/Desktop/substrate",
+                        str(substrate_source),
                         "rev-parse",
                         "HEAD",
                     ]
@@ -525,6 +527,7 @@ def main() -> None:
     parser.add_argument("--actor-prefix", default="topology2-agent")
     parser.add_argument("--atespace", default="llm-d-agentic-topology2")
     parser.add_argument("--ate-cli", required=True)
+    parser.add_argument("--substrate-source", type=Path, required=True)
     parser.add_argument("--kube-context", default="kind-llmd-agentic-poc")
     parser.add_argument("--actor-port-base", type=int, default=8400)
     parser.add_argument(
@@ -537,6 +540,7 @@ def main() -> None:
         actor_prefix=args.actor_prefix,
         atespace=args.atespace,
         ate_cli=args.ate_cli,
+        substrate_source=args.substrate_source,
         context=args.kube_context,
         actor_port_base=args.actor_port_base,
     )

@@ -1,0 +1,13 @@
+{
+  "evidence_kind": "topology2-native-live-publication-manifest",
+  "generator": "poc.publish_native_live_evidence",
+  "published_files": {
+    "run-report.json": "0a7110d1747b84ce07a0d0d52fb95183723f558741878986d33d21ff6641d601"
+  },
+  "raw_evidence_file_count": 42,
+  "raw_sha256s_file": "RAW-SHA256SUMS",
+  "raw_sha256s_file_sha256": "c8fd1a8aec40047e6b50d6830b5387c2e901b6f153c031238f2563830f423de3",
+  "redaction_policy": "REDACTION.md",
+  "schema_version": 1,
+  "source_revision": "cbcead59fe712d1165acf1b5df79a1977cffffd6"
+}

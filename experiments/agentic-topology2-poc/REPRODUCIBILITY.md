@@ -66,6 +66,45 @@ SQLite turn journal, so the injected external-loop restart recovers without
 in-memory provider state. The fixture is synthetic and cannot establish that a
 model will select the correct tool.
 
+`scripts/run-native-capability-preflight.sh` is the required offline gate for
+the separate live runner. It binds local vLLM tag `v0.31.0` to revision
+`db9527a46873454610df6dbedf79a36d6bf1a7f6`, verifies the Responses route,
+required and named tool choices, Hermes/Qwen3 parsers, Qwen3 template arguments,
+`previous_response_id` support, and the runtime's
+`VLLM_ENABLE_RESPONSES_API_STORE=1` setting. It also binds the report to the
+non-thinking, 256-output-token Qwen3 sampling contract. Its report explicitly
+attests that no network request or GPU allocation occurred. A live run
+additionally requires local endpoint and proxy-auth environment variables and
+never writes their values to evidence.
+
+`scripts/run-live-native-bounded.sh` is the only complete paid lifecycle entry
+point. It requires the exact per-run authorization value
+`TOPOLOGY2_GPU_RUN_AUTHORIZED=one-live-native-lifecycle` before any Modal CLI
+call. Before that call it requires the pinned `kubectl-ate` executable and
+Substrate source revision, a reachable local context and API server, and five
+named suspended actors. It runs the complete synthetic native fixture through
+those actors and rechecks suspension after the fixture. It attests a fresh
+deployment with zero tasks and containers, starts the
+600-second watchdog, requires one exact tool-selection canary, and then invokes
+the five-actor live runner. The dedicated native Function has a 900-second
+timeout, leaving the independent watchdog as the tighter bound. Every run uses
+a unique App name. The canary exposes only the strict `state_put` tool and
+forces its named choice; ordinary initial turns require a tool call, disable
+parallel calls and Qwen3 thinking, and use the pinned Qwen3 sampling values.
+Cleanup targets the captured App ID and the final report fails unless the App
+reaches zero tasks with no running containers and the captured logs contain
+exactly one Function and one container identity. This makes a platform runtime
+replacement a failed evidence lifecycle rather than an implicit retry.
+The canary report classifies known response-validation failures with a fixed
+category and does not retain the exception message or model-authored text. For
+an HTTP failure it retains only the status metadata and a body digest. A
+separate ignored, mode-0600 local diagnostic retains the response reason, body,
+and non-credential response headers so proxy-generated failures remain
+explainable without publishing operational values.
+The `live-native` arm of `poc.modal_proxy_run` creates the endpoint proxy token
+in memory, scopes it to `main`, and deletes it in `finally`; token identifiers
+and values are absent from the maintainer-facing reports.
+
 ## What works without changes to either main branch
 
 The existing llm-d completion route supports external inference and the prior

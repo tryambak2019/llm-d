@@ -1,5 +1,8 @@
 # Agentic Topology 2 PoC
 
+For a one-page view of the demonstrated bounded mechanisms and the remaining
+seven-signal protocol work, see [REVIEW.md](REVIEW.md).
+
 This bounded PoC separates an external agent loop from session-pinned Agent
 Substrate tool actors:
 
@@ -126,6 +129,81 @@ then supplies it as `previous_response_id` with a `function_call_output` after
 tool completion. The generated transcript identifies its provider as a
 synthetic protocol fixture, so a pass establishes adapter and orchestration
 compatibility but not model tool-selection behavior.
+
+Before any paid live attempt, generate the machine-readable offline capability
+report from the pinned local vLLM checkout:
+
+```bash
+export VLLM_SOURCE_ROOT=/path/to/vllm
+export TOPOLOGY2_PREFLIGHT_REPORT="$PWD/artifacts/native-capability-preflight.json"
+scripts/run-native-capability-preflight.sh
+```
+
+Build the pinned local Substrate CLI once into the ignored experiment-local
+directory:
+
+```bash
+mkdir -p .local/bin
+go -C /path/to/substrate build -o "$PWD/.local/bin/kubectl-ate" ./cmd/kubectl-ate
+```
+
+The preflight reads source and contracts only. It verifies the native Responses
+route, required and named tool-choice support, continuation storage, Qwen3 and
+Hermes parsers, the non-thinking sampling contract, immutable runtime identity,
+single-container topology, and proxy-auth requirement without contacting an
+endpoint or allocating a GPU. The live runner is a separate entry point; the
+fixture runner remains GPU-free and unchanged:
+
+```bash
+# Set only after explicit per-run approval:
+export TOPOLOGY2_GPU_RUN_AUTHORIZED='one-live-native-lifecycle'
+PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
+  --arm live-native \
+  --preflight-report "$TOPOLOGY2_PREFLIGHT_REPORT" \
+  --output-dir "$PWD/artifacts/live-native-bounded-$(date -u +%Y%m%d-%H%M%S)"
+```
+
+The bounded command refuses a missing explicit authorization, a failed or
+contract-mismatched preflight, unsafe endpoint forms, and missing local proxy
+credentials. Before its first Modal CLI call, it verifies that the local
+`kubectl-ate` binary and Substrate checkout have the pinned revision, the
+Kubernetes context and API server are reachable, and all five named actors have
+UIDs and are suspended. It then runs the complete native fixture through the
+five actors, retains its verbose output only under ignored artifacts, and
+verifies that all actors returned to suspended. A failed local prerequisite or
+fixture therefore exits before Modal deployment. The wrapper creates a
+disposable main-scoped proxy token in
+memory and deletes it during unconditional cleanup. It deploys and attests a
+fresh zero-task Function, starts a
+600-second independent stop watchdog, and runs one model-selection canary. The
+dedicated native Function has a 900-second Function timeout so the local
+watchdog remains the tighter lifecycle bound. Each run uses a unique App name;
+the final report rejects evidence containing more than one Function or
+container identity, including a provider-side container replacement. The
+five-actor causal workload starts only after the canary offers only the strict
+`state_put` schema, forces that named tool choice, disables Qwen3 thinking, and
+returns the exact call. Native calls use a 256-token output budget and the
+pinned Qwen3 sampling settings in `modal-config.json`. Canary failures include
+a fixed, sanitized validation category without exception messages or
+model-authored text. HTTP failures additionally retain the status, class, and
+response-body digest in the maintainer report. The ignored, mode-0600
+`native-model-canary-http-error.local.json` retains the server/proxy reason,
+response body, and non-credential response headers for local RCA; the runner
+never prints or publishes that file. An exit trap stops the exact App identity
+and verifies zero tasks and zero running containers. There is no
+application-level retry.
+
+The endpoint origin is read from the fresh Function metadata and exported only
+inside the bounded runner process; it is not copied into a tracked file.
+The HTTP client follows Modal's `303` completion redirect as a `GET`, preserves
+the proxy-auth headers, and does not repeat the inference `POST`.
+
+Endpoint and credential values remain local and are not written to its JSON
+reports. The live path omits final model text from the maintainer-facing report;
+its sanitizer defensively replaces any supplied output with a digest and byte
+count. Raw run artifacts remain ignored and local. The lower-level
+`run-live-native-substrate.sh` command is owned by the bounded controller and
+does not deploy, watchdog, or stop the inference App by itself.
 
 Resolve the completed GitHub actor build without waiting in a terminal:
 
