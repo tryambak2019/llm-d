@@ -16,6 +16,8 @@ class LifecycleEvent:
     actor_uid: str
     operation: str
     state: str
+    atespace: str = ""
+    event_name: str = "ate.actor.state_changed"
 
 
 def parse_timestamp(value: str) -> datetime:
@@ -34,7 +36,13 @@ def parse_event_line(line: str) -> LifecycleEvent | None:
         record = json.loads(line[start:])
     except json.JSONDecodeError:
         return None
-    if record.get("msg") != "Actor state changed":
+    message = record.get("msg")
+    event_name = record.get("event_name") or record.get("event")
+    if message == "Actor state changed":
+        event_name = "ate.actor.state_changed"
+    elif message == "Actor crashed":
+        event_name = "ate.actor.crashed"
+    elif event_name not in {"ate.actor.state_changed", "ate.actor.crashed"}:
         return None
     required = (
         "time",
@@ -51,6 +59,8 @@ def parse_event_line(line: str) -> LifecycleEvent | None:
         actor_uid=record["ate.actor.uid"],
         operation=record["ate.actor.operation.name"],
         state=record["ate.actor.state"],
+        atespace=str(record.get("ate.atespace", "")),
+        event_name=str(event_name),
     )
 
 

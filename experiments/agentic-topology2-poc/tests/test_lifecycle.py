@@ -26,6 +26,13 @@ def event(second: int, state: str, actor: str = "actor-1") -> str:
     )
 
 
+def crash_event(second: int) -> str:
+    record = json.loads(event(second, "crashed"))
+    record["msg"] = "Actor crashed"
+    record["ate.atespace"] = "team-a"
+    return json.dumps(record)
+
+
 class LifecycleTest(unittest.TestCase):
     def test_parse_prefixed_nanosecond_event(self):
         line = "pod/api " + event(1, "running").replace(".000000Z", ".123456789Z")
@@ -71,6 +78,12 @@ class LifecycleTest(unittest.TestCase):
     def test_deduplicates_events_from_multiple_api_pods(self):
         record = event(1, "running")
         self.assertEqual(len(load_events([record, record])), 1)
+
+    def test_parses_existing_substrate_crash_event(self):
+        parsed = parse_event_line(crash_event(1))
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed.event_name, "ate.actor.crashed")
+        self.assertEqual(parsed.atespace, "team-a")
 
 
 if __name__ == "__main__":
