@@ -1,4 +1,4 @@
-# Lifecycle test with five actors and real llm-d inference
+# Topology 1: five-actor lifecycle with real llm-d inference
 
 - **Methods:** Always-on and Wake-on-completion
 - **Repetitions per method:** 1 paired run
