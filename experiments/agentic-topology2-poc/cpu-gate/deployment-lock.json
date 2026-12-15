@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "gpu_run": false,
+  "kubernetes_context": "kind-llmd-agentic-poc",
+  "node_platform": "linux/arm64",
+  "namespace": "topology2-cpu-gate",
+  "actor": {
+    "atespace": "llm-d-agentic-poc",
+    "name": "agent-1",
+    "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e"
+  },
+  "images": {
+    "router_epp": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
+    "substrate_ateapi": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:c2ad1ed830d0277ddbe4b62f3b6056fbf1a908fa01568cf43558308816f4d8b0",
+    "inference_sim": "ghcr.io/llm-d/llm-d-inference-sim@sha256:d7d53cae99338eee030d79dd511ad1874916e0700d14b9860c39c7dfe7c7f617",
+    "envoy": "docker.io/envoyproxy/envoy@sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
+  },
+  "source_revisions": {
+    "router": "18d81701a89f7899fad6fbf4380ee90ccba76edf",
+    "substrate": "b41131cdc41cdc0edae7f9422c0c23c860069ae2"
+  },
+  "workflow_runs": {
+    "router": "https://github.com/tryambak2019/llm-d-router/actions/runs/49642337828",
+    "substrate": "https://github.com/tryambak2019/substrate/actions/runs/49634648272"
+  },
+  "rollback": {
+    "substrate_ateapi": "localhost:5001/ateapi@sha256:5dd49f25045ee79acda82b2e71fcb8cdae7f87636bdb1267424aa7fda1255d6c"
+  }
+}

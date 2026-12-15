@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "stage": "deployed-topology2-zero-gpu-integration",
+  "status": "passed",
+  "qualified_at": "2026-12-15T20:49:45Z",
+  "scope": "CPU-only Router-to-Substrate identity, observation, policy, and actor-control closure; GPU inference and KV movement are excluded",
+  "assumptions": [
+    "kind-llmd-agentic-poc is the intended local qualification cluster",
+    "the existing Substrate actor agent-1 is the intended control target",
+    "a digest-pinned inference simulator is valid for transport and lifecycle qualification but not for GPU-performance qualification"
+  ],
+  "first_principles_acceptance": {
+    "identity_is_cryptographically_authoritative": true,
+    "transport_is_mutually_authenticated": true,
+    "router_signals_are_measured_not_fabricated": true,
+    "policy_decision_reaches_real_actor_control": true,
+    "artifacts_are_immutable_and_reproducible": true,
+    "gpu_is_not_required_for_this_scope": true
+  },
+  "checks": {
+    "node_gpu_allocatable_zero": true,
+    "gpu_workload_scheduled": false,
+    "spoof_only_identity_rejected": true,
+    "valid_jwt_overrides_spoofed_headers": true,
+    "router_signals_1_4_observed": true,
+    "mtls_principal_authorized": true,
+    "tool_call_resumes_actor": true,
+    "measured_wait_suspends_actor": true,
+    "final_actor_state_suspended": true,
+    "control_plane_errors_zero": true,
+    "router_race_tests_passed": true,
+    "llmd_tests_151_passed": true,
+    "source_zero_gpu_runtime_gate_passed": true,
+    "router_image_workflow_passed": true,
+    "router_and_substrate_images_are_multiarch": true
+  },
+  "evidence": {
+    "gpu_allocatable": 0,
+    "mtls_principal": "spiffe://cluster.local/ns/topology2-cpu-gate/sa/topology2-cpu-gate-epp",
+    "actor": {
+      "atespace": "llm-d-agentic-poc",
+      "name": "agent-1",
+      "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e",
+      "final_state": "ACTOR_STATE_SUSPENDED"
+    },
+    "signals": [
+      {"sequence": 1, "kind": "session_waits", "wait_ms": 1},
+      {"sequence": 2, "kind": "inference_pool_saturation"},
+      {"sequence": 3, "kind": "tool_call_started", "decision": "resume", "reason": "tool_call"},
+      {"sequence": 4, "kind": "turn_ended", "decision": "none", "reason": "natural"},
+      {"sequence": 5, "kind": "session_waits", "wait_ms": 2993, "decision": "suspend", "reason": "model_wait"},
+      {"sequence": 6, "kind": "inference_pool_saturation"},
+      {"sequence": 7, "kind": "turn_ended", "decision": "none", "reason": "natural"}
+    ],
+    "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
+    "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:c2ad1ed830d0277ddbe4b62f3b6056fbf1a908fa01568cf43558308816f4d8b0",
+    "router_workflow": "https://github.com/tryambak2019/llm-d-router/actions/runs/49642337828",
+    "substrate_workflow": "https://github.com/tryambak2019/substrate/actions/runs/49634648272"
+  },
+  "scores": {
+    "pre_gpu_gate": {"earned": 10, "possible": 10, "reason": "every declared CPU-only acceptance check passed"},
+    "evidence_confidence": {"earned": 9, "possible": 10, "reason": "real deployed path and immutable artifacts were observed once; repeated-duration reliability remains outside this bounded gate"},
+    "gpu_readiness": {"earned": null, "possible": 10, "reason": "not evaluated because GPU execution was explicitly deferred"}
+  }
+}
