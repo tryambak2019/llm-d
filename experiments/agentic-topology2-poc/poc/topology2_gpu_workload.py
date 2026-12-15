@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import time
 from pathlib import Path
 
 from .external_loop import ExternalLoop
 from .httpjson import request_json
 from .native_inference import NativeResponsesInference
+from .protocol import TOOL_RESULT_PREFIX
 from .substrate_experiment import BackgroundProcess, actor_metadata, wait_ready
 
 
@@ -25,16 +28,20 @@ def run(
     context: str,
     actor_port: int,
     timeout: float,
+    correlation_id: str,
 ) -> dict[str, object]:
     output_dir.mkdir(parents=True, exist_ok=True)
     metadata = actor_metadata(ate_cli, context, atespace, actor)
     if metadata["actor_uid"] != expected_uid:
         raise ValueError("actor UID does not match the frozen GPU contract")
     actor_url = f"http://127.0.0.1:{actor_port}"
-    inference = NativeResponsesInference(
+    native_inference = NativeResponsesInference(
         base_url,
         model,
-        headers={"Authorization": f"Bearer {token}"},
+        headers={
+            "Authorization": f"Bearer {token}",
+            "X-Topology2-Correlation-ID": correlation_id,
+        },
         timeout=timeout,
         max_output_tokens=256,
         enable_thinking=False,
@@ -43,8 +50,23 @@ def run(
         top_k=20,
         seed=0,
     )
+    inference_timings: list[dict[str, object]] = []
+
+    def timed_inference(
+        tenant_id: str, session_id: str, request_id: str, prompt: str
+    ):
+        phase = "continuation" if prompt.startswith(TOOL_RESULT_PREFIX) else "tool_selection"
+        started = time.monotonic()
+        try:
+            return native_inference(tenant_id, session_id, request_id, prompt)
+        finally:
+            inference_timings.append(
+                {"phase": phase, "elapsed_seconds": round(time.monotonic() - started, 6)}
+            )
+
     database = output_dir / "topology2-gpu-loop.local.sqlite"
-    loop = ExternalLoop(str(database), inference)
+    loop = ExternalLoop(str(database), timed_inference)
+    lifecycle_started = time.monotonic()
     try:
         with BackgroundProcess(
             [
@@ -82,6 +104,10 @@ def run(
             history = loop.read_history(atespace, actor)
     finally:
         loop.close()
+    lifecycle_seconds = round(time.monotonic() - lifecycle_started, 6)
+    inference_seconds = round(
+        sum(float(item["elapsed_seconds"]) for item in inference_timings), 6
+    )
     checks = {
         "tool_call_completed": bool(result.get("tool_call_id")),
         "durable_actor_effect": state.get("value") == "topology2-gpu-qualified",
@@ -97,9 +123,15 @@ def run(
         "errors": errors,
         "checks": checks,
         "actor": {"atespace": atespace, "name": actor, "uid": expected_uid},
-        "tool_call_id_sha256": __import__("hashlib").sha256(
+        "tool_call_id_sha256": hashlib.sha256(
             str(result.get("tool_call_id", "")).encode()
         ).hexdigest(),
+        "correlation_sha256": hashlib.sha256(correlation_id.encode()).hexdigest(),
+        "timings": {
+            "lifecycle_seconds": lifecycle_seconds,
+            "inference_phases": inference_timings,
+            "non_inference_seconds": round(max(0.0, lifecycle_seconds - inference_seconds), 6),
+        },
         "response_text_recorded": False,
         "token_recorded": False,
         "credentials_recorded": False,
@@ -120,6 +152,7 @@ def main() -> None:
     parser.add_argument("--context", required=True)
     parser.add_argument("--actor-port", type=int, default=8701)
     parser.add_argument("--timeout", type=float, default=180)
+    parser.add_argument("--correlation-id", required=True)
     args = parser.parse_args()
     token = args.token_file.read_text(encoding="utf-8").strip()
     result = run(
@@ -134,6 +167,7 @@ def main() -> None:
         context=args.context,
         actor_port=args.actor_port,
         timeout=args.timeout,
+        correlation_id=args.correlation_id,
     )
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
     print(json.dumps(result, indent=2, sort_keys=True))

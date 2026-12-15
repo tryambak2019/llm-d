@@ -10,6 +10,7 @@ from unittest import mock
 
 from poc import topology2_gpu_authorization as authorization
 from poc.topology2_gpu_evidence import build_bundle
+from poc.topology2_gpu_observability import build as build_observability
 from poc.topology2_gpu_lifecycle import (
     validate_cleanup,
     validate_deployment,
@@ -126,7 +127,10 @@ class LifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "signals.jsonl"
             path.write_text("\n".join(json.dumps(row) for row in rows))
-            self.assertEqual(validate_signals(config, path)["status"], "passed")
+            report = validate_signals(config, path, "a" * 64)
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["selection"]["workload_correlation_sha256"], "a" * 64)
+            self.assertFalse(report["selection"]["correlation_propagated_to_control_plane"])
 
     def test_cleanup_requires_zero_containers_and_bridge_absence(self):
         result = validate_cleanup([], [], "ap-x", False)
@@ -160,6 +164,54 @@ class EvidenceAndRCATests(unittest.TestCase):
             self.assertEqual(result["status"], "failed")
             self.assertEqual(result["primary_category"], "authorization_or_provenance_failure")
 
+    def test_rca_rejects_not_started_phase_on_success_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "run-state.json").write_text(json.dumps({"status": "passed", "exit_code": 0, "current_phase": "finalization", "last_completed_phase": "authorization", "errors": []}))
+            (root / "authorization-report.json").write_text(json.dumps({"status": "passed", "errors": []}))
+            (root / "deployment-report.json").write_text(json.dumps({"status": "not_started", "errors": []}))
+            (root / "cleanup-report.json").write_text(json.dumps({"status": "passed", "errors": []}))
+            result = build_report(root)
+            self.assertEqual(result["status"], "failed")
+            self.assertIn("deployment", result["failure_sources"])
+
+    def test_observability_requires_and_summarizes_gpu_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            correlation = "a" * 64
+            samples = [
+                {"event": "topology2_gpu_vllm_metrics", "metrics": {"vllm:num_requests_running": value, "vllm:generation_tokens_total": value * 10}}
+                for value in (1, 2)
+            ]
+            (root / "modal.local.log").write_text("\n".join(json.dumps(item) for item in samples))
+            bridges = [
+                {"event": "topology2_gpu_bridge_request", "elapsed_ms": value, "correlation_sha256": correlation}
+                for value in (100, 200)
+            ]
+            (root / "bridge.local.log").write_text("\n".join(json.dumps(item) for item in bridges))
+            (root / "workload-report.json").write_text(json.dumps({
+                "status": "passed", "observed_bridge_requests": 2,
+                "correlation_sha256": correlation,
+                "timings": {"lifecycle_seconds": 1.0, "inference_phases": [
+                    {"phase": "tool_selection", "elapsed_seconds": 0.4},
+                    {"phase": "continuation", "elapsed_seconds": 0.3},
+                ]},
+            }))
+            (root / "provider-collection.json").write_text(json.dumps({"checks": {
+                "function_calls": True, "function_stats": True, "function_metrics": True,
+                "billing_before": True, "billing_after": True,
+            }}))
+            (root / "bridge-kubernetes-before-delete.local.json").write_text(json.dumps({"items": [{"kind": "Pod", "status": {"containerStatuses": [{"restartCount": 0}]}}]}))
+            (root / "bridge-events.local.json").write_text(json.dumps({"items": []}))
+            (root / "router-metrics-before.local.prom").write_text("metric 1\n")
+            (root / "router-metrics-after.local.prom").write_text("metric 2\n")
+            metrics, diagnostics, manifest = build_observability(root, passing_config())
+            self.assertEqual(metrics["status"], "passed", metrics["errors"])
+            self.assertEqual(metrics["vllm_summary"]["vllm:generation_tokens_total"]["delta"], 10)
+            self.assertEqual(metrics["bridge_elapsed_ms"]["mean"], 150)
+            self.assertEqual(diagnostics["status"], "passed")
+            self.assertEqual(manifest["status"], "passed")
+
 
 class SeparationTests(unittest.TestCase):
     def test_runner_establishes_finalizer_before_deployment(self):
@@ -168,12 +220,16 @@ class SeparationTests(unittest.TestCase):
         self.assertIn("topology2_gpu_rca", runner)
         self.assertIn("topology2_gpu_evidence", runner)
         self.assertIn("sleep \"$max_gpu_seconds\"", runner)
+        self.assertIn("function metrics", runner)
+        self.assertIn("billing report", runner)
+        self.assertIn("topology2_gpu_observability", runner)
         self.assertNotIn("serve_topology1", runner)
 
     def test_modal_app_is_inference_only(self):
         source = (ROOT / "modal_topology2.py").read_text()
         self.assertIn("serve_topology2_inference", source)
         self.assertIn('"control_plane_embedded": False', source)
+        self.assertIn("topology2_gpu_vllm_metrics", source)
         self.assertNotIn("llm-d-epp", source)
         self.assertNotIn("serve_topology1", source)
 

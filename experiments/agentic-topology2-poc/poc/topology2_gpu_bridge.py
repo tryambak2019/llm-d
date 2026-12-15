@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import ssl
@@ -30,6 +31,7 @@ HOP_HEADERS = {
     "x-llm-d-actor-name",
     "x-llm-d-actor-uid",
     "x-llm-d-atespace",
+    "x-topology2-correlation-id",
 }
 
 
@@ -77,6 +79,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         started = time.monotonic()
+        correlation = self.headers.get("X-Topology2-Correlation-ID", "")
+        correlation_sha256 = (
+            hashlib.sha256(correlation.encode()).hexdigest() if correlation else ""
+        )
         length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(length)
         headers = {
@@ -133,6 +139,7 @@ class Handler(BaseHTTPRequestHandler):
                         "path": self.path.split("?", 1)[0],
                         "status": status,
                         "elapsed_ms": round((time.monotonic() - started) * 1000),
+                        "correlation_sha256": correlation_sha256,
                         "credentials_recorded": False,
                     },
                     sort_keys=True,

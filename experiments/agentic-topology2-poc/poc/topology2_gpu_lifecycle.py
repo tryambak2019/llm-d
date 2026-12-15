@@ -100,7 +100,9 @@ def validate_runtime(config: dict[str, Any], logs: list[Path]) -> dict[str, Any]
     }
 
 
-def validate_signals(config: dict[str, Any], path: Path) -> dict[str, Any]:
+def validate_signals(
+    config: dict[str, Any], path: Path, correlation_sha256: str = ""
+) -> dict[str, Any]:
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     actor = config["actor"]
     principal = "spiffe://cluster.local/ns/topology2-cpu-gate/sa/topology2-cpu-gate-epp"
@@ -134,6 +136,12 @@ def validate_signals(config: dict[str, Any], path: Path) -> dict[str, Any]:
         "errors": errors,
         "checks": checks,
         "signal_count": len(selected),
+        "selection": {
+            "actor_uid": actor["uid"],
+            "run_window_bounded": True,
+            "workload_correlation_sha256": correlation_sha256,
+            "correlation_propagated_to_control_plane": False,
+        },
         "credentials_recorded": False,
     }
 
@@ -174,6 +182,7 @@ def main() -> None:
     runtime.add_argument("--logs", type=Path, nargs="+", required=True)
     signals = sub.add_parser("signals")
     signals.add_argument("--logs", type=Path, required=True)
+    signals.add_argument("--correlation-sha256", default="")
     cleanup = sub.add_parser("cleanup")
     cleanup.add_argument("--apps", type=Path, required=True)
     cleanup.add_argument("--containers", type=Path, required=True)
@@ -186,7 +195,7 @@ def main() -> None:
     elif args.command == "runtime":
         result = validate_runtime(config, args.logs)
     elif args.command == "signals":
-        result = validate_signals(config, args.logs)
+        result = validate_signals(config, args.logs, args.correlation_sha256)
     else:
         result = validate_cleanup(_load(args.apps), _load(args.containers), args.app_id, args.bridge_present)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")

@@ -9,13 +9,17 @@ from typing import Any
 
 
 SOURCES = (
+    ("run_state", "run-state.json", True),
     ("authorization", "authorization-report.json", True),
-    ("deployment", "deployment-report.json", False),
-    ("runtime_identity", "runtime-identity.json", False),
-    ("signals", "signal-report.json", False),
-    ("workload", "workload-report.json", False),
+    ("deployment", "deployment-report.json", True),
+    ("runtime_identity", "runtime-identity.json", True),
+    ("signals", "signal-report.json", True),
+    ("workload", "workload-report.json", True),
     ("cleanup", "cleanup-report.json", True),
-    ("gpu_window", "gpu-window.json", False),
+    ("gpu_window", "gpu-window.json", True),
+    ("metrics", "metrics-report.json", True),
+    ("diagnostics", "diagnostics-report.json", True),
+    ("raw_manifest", "raw-manifest.json", True),
 )
 CATEGORIES = (
     ("authorization_or_provenance_failure", ("authorization", "source", "image", "preflight")),
@@ -25,6 +29,8 @@ CATEGORIES = (
     ("substrate_policy_or_actor_control_failure", ("suspend", "resume", "actor", "policy")),
     ("inference_or_tool_workload_failure", ("workload", "inference", "tool", "model")),
     ("cleanup_or_cost_bound_failure", ("cleanup", "watchdog", "stop", "gpu_window")),
+    ("gpu_metrics_or_provider_evidence_failure", ("metrics", "billing", "stats", "calls", "vllm")),
+    ("kubernetes_or_artifact_diagnostics_failure", ("diagnostics", "kubernetes", "artifact", "manifest")),
 )
 
 
@@ -42,6 +48,9 @@ def build_report(root: Path) -> dict[str, Any]:
     failures: list[str] = []
     missing: list[str] = []
     observed: list[str] = []
+    run_state = _load(root / "run-state.json")
+    if run_state and int(run_state.get("exit_code", 1)) != 0:
+        failures.append("runner:nonzero_exit")
     for source, filename, always_required in SOURCES:
         evidence = _load(root / filename)
         if not evidence:
@@ -50,12 +59,15 @@ def build_report(root: Path) -> dict[str, Any]:
                 failures.append(f"missing:{source}")
             continue
         observed.append(source)
-        if evidence.get("status") not in {"passed", "not_started"}:
+        if evidence.get("status") == "not_started":
+            if run_state.get("status") == "passed":
+                failures.append(f"not_started:{source}")
+        elif evidence.get("status") != "passed":
             failures.append(f"failed:{source}")
         for error in evidence.get("errors") or []:
             failures.append(f"{source}:{error}")
 
-    if "authorization" in observed:
+    if "run_state" in observed:
         phase_order = [name for name, _, _ in SOURCES]
         last_index = max(phase_order.index(name) for name in observed)
         for name in phase_order[: last_index + 1]:
@@ -78,6 +90,9 @@ def build_report(root: Path) -> dict[str, Any]:
         "failure_sources": sorted(set(item.split(":", 1)[-1] for item in failures)),
         "missing_sources": missing,
         "observed_sources": observed,
+        "failed_phase": run_state.get("current_phase", "unknown"),
+        "last_completed_phase": run_state.get("last_completed_phase", "none"),
+        "runner_exit_code": run_state.get("exit_code"),
         "raw_error_messages_recorded": False,
         "credentials_recorded": False,
     }

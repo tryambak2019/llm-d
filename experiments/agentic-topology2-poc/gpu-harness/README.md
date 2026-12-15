@@ -22,6 +22,20 @@ Topology-2 path.
   the qualification actor token's five-minute lifetime.
 - Cleanup, RCA, and allowlisted/redacted evidence publication execute from the
   EXIT finalizer on every termination path.
+- The finalizer records its failed phase and exit status. Missing reports,
+  successful runs with unstarted phases, incomplete provider collection, and
+  absent raw diagnostics all fail closed.
+- Sanitized metrics include Modal calls/stats/GPU-metrics/billing collection
+  status, sampled vLLM request/cache/token/latency counters, lifecycle phase
+  latency, bridge latency, and before/after Router metric snapshots.
+- Local-only raw artifacts include Modal and bridge logs, provider JSON,
+  Router Prometheus snapshots, Kubernetes pods/events, and the lifecycle
+  database. `raw-manifest.json` records their sizes and SHA-256 hashes and
+  rejects recognized credential material; raw contents are never published.
+- The workload correlation value is hashed in workload and bridge reports.
+  Router/Substrate control-plane records are instead joined by the immutable
+  actor UID and bounded run window; the signal report says explicitly that the
+  correlation header is not propagated through that plane.
 - CI builds and caches images but never invokes the GPU runner.
 
 After the workflow has produced immutable image references and those references

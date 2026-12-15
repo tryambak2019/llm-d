@@ -74,8 +74,7 @@ def build_bundle(source: Path, destination: Path, allowlist: list[str]) -> dict[
                 "bytes": target.stat().st_size,
             }
         )
-    required = {"authorization-report.json", "cleanup-report.json", "rca-report.json"}
-    required_missing = sorted(required.intersection(missing))
+    required_missing = sorted(missing)
     report = {
         "schema_version": 1,
         "stage": "topology2-gpu-publishable-evidence",

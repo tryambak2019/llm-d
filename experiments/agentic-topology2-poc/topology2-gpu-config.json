@@ -56,6 +56,10 @@
       "workload-report.json",
       "cleanup-report.json",
       "gpu-window.json",
+      "run-state.json",
+      "metrics-report.json",
+      "diagnostics-report.json",
+      "raw-manifest.json",
       "rca-report.json"
     ]
   },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import signal
 import subprocess
@@ -31,6 +32,23 @@ model_volume = modal.Volume.from_name(
 )
 app = modal.App(APP_NAME)
 resources = CONFIG["resources"]
+VLLM_METRICS = {
+    "vllm:num_requests_running",
+    "vllm:num_requests_waiting",
+    "vllm:gpu_cache_usage_perc",
+    "vllm:prompt_tokens_total",
+    "vllm:generation_tokens_total",
+    "vllm:request_success_total",
+    "vllm:num_preemptions_total",
+    "vllm:time_to_first_token_seconds_count",
+    "vllm:time_to_first_token_seconds_sum",
+    "vllm:e2e_request_latency_seconds_count",
+    "vllm:e2e_request_latency_seconds_sum",
+    "vllm:time_per_output_token_seconds_count",
+    "vllm:time_per_output_token_seconds_sum",
+    "vllm:request_queue_time_seconds_count",
+    "vllm:request_queue_time_seconds_sum",
+}
 
 
 def _stream(name: str, pipe: Any) -> None:
@@ -56,6 +74,58 @@ def _ready(process: subprocess.Popen[str]) -> bool:
             return response.status == 200
     except OSError:
         return False
+
+
+def _metric_snapshot() -> dict[str, float]:
+    with urllib.request.urlopen("http://127.0.0.1:8000/metrics", timeout=3) as response:
+        text = response.read().decode("utf-8", errors="replace")
+    values: dict[str, float] = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        fields = line.rsplit(None, 1)
+        if len(fields) != 2:
+            continue
+        name = fields[0].split("{", 1)[0]
+        if name not in VLLM_METRICS:
+            continue
+        try:
+            value = float(fields[1])
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            values[name] = values.get(name, 0.0) + value
+    return values
+
+
+def _sample_metrics(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            print(
+                json.dumps(
+                    {
+                        "event": "topology2_gpu_vllm_metrics",
+                        "monotonic_seconds": round(time.monotonic(), 3),
+                        "metrics": _metric_snapshot(),
+                        "credentials_recorded": False,
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
+        except (OSError, TimeoutError, UnicodeError):
+            print(
+                json.dumps(
+                    {
+                        "event": "topology2_gpu_vllm_metrics_error",
+                        "error_type": "metrics_unavailable",
+                        "credentials_recorded": False,
+                    },
+                    sort_keys=True,
+                ),
+                flush=True,
+            )
+        stop.wait(5)
 
 
 @app.function(
@@ -136,9 +206,16 @@ def serve_topology2_inference() -> None:
         ),
         flush=True,
     )
+    metrics_stop = threading.Event()
+    metrics_thread = threading.Thread(
+        target=_sample_metrics, args=(metrics_stop,), daemon=True
+    )
+    metrics_thread.start()
     try:
         process.wait()
     finally:
+        metrics_stop.set()
+        metrics_thread.join(timeout=5)
         if process.poll() is None:
             process.send_signal(signal.SIGTERM)
             try:
