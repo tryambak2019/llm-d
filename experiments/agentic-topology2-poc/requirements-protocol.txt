@@ -1,0 +1,3 @@
+# Agent Substrate actor JWTs use ES256 or RS256. Keep the protocol gate's
+# verifier on the same cryptographic primitives exercised in production.
+cryptography==48.0.0

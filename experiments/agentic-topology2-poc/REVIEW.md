@@ -1,7 +1,8 @@
 # Topology 2 bounded mechanism review
 
-- **Methods:** Deterministic protocol gate, real Agent Substrate gate, live
-  native Responses lifecycle, and schema-2 CPU KV retention
+- **Methods:** Authenticated-identity and lifecycle-reconciliation zero-GPU
+  gates, deterministic protocol gate, real Agent Substrate gate, live native
+  Responses lifecycle, and schema-2 CPU KV retention
 - **Native live repetitions:** 1 bounded lifecycle
 - **KV retention repetitions:** 2 independent lifecycles with rotated replay
   order
@@ -20,13 +21,18 @@ cross-plane contracts assessed below; it does not itself establish KV control.
 
 ![Topology 1 comparison of the always-on and wake-on-completion critical paths, actor-active timelines, actor-worker time, and completion time.](../agentic-lifecycle-poc/artifacts/modal-topology1-actors/topology1-resource-latency-tradeoff.svg)
 
-## Roadmap and contract coverage
+## Existing-precedent composition
 
-![Coverage matrix for authenticated identity, transport, and the seven proposed Topology 2 signals.](evidence/review-plots/protocol-contract-coverage.svg)
+![Coverage matrix separating reusable main-branch mechanisms, implemented adapters, and remaining router gaps.](evidence/review-plots/protocol-contract-coverage.svg)
 
-**Roadmap decision:** component mechanisms exist for six requirements, but no
-specified cross-plane contract is fully integrated. Identity and transport are
-the prerequisites for completing and testing the seven signals.
+**Roadmap decision:** do not introduce a parallel signal protocol or directed
+KV API for the next validation. Reuse Agent Substrate actor JWTs and lifecycle
+events, llm-d agent identity and Thunder Agent admission, and vLLM native CPU
+offload. The new zero-GPU adapter verifies ES256/RS256 actor tokens, derives an
+actor-scoped session key, treats lifecycle events as reconciliation triggers,
+and repairs from authoritative actor state. The immediate component gaps are
+an ingress-to-agent-identity binding and an idempotent router-accounting release
+hook. Multi-EPP ledger durability remains a later production gate.
 
 ## Bounded live path
 
@@ -77,34 +83,35 @@ capacity targets.
   approximately 8K sessions in a 24 GiB CPU KV tier under an enforced 44 GiB
   memory ceiling.
 
-## Protocol completion status
+## Composition completion status
 
-The bounded mechanisms above do not complete the full
-[llm-d and Agent Substrate proposed protocol](https://docs.google.com/document/d/1TUw9bFomkUlwEdARbaxv9fu-i87615xoNnIx2NPdkBM/edit).
-The remaining protocol work is:
+The bounded mechanisms above still do not establish a production deployment.
+The next work is narrower than the original seven-signal proposal:
 
-- derive the shared session key from an authenticated actor identity rather
-  than the experiment harness;
-- define and integrate a versioned cross-plane signal stream;
-- publish model-wait, tool-start, turn-end, and InferencePool-saturation
-  signals from the router;
-- publish actor-suspended, actor-resuming, and actor-deleted-or-crashed signals
-  from Agent Substrate;
-- add session-addressable KV demote, prefetch, and release controls; and
-- validate signal loss, timer fallback, admission control, and the remaining
-  actor/router crash and race boundaries.
+- deploy the tested actor-JWT verifier at the llm-d trust boundary and publish
+  its derived key through the existing `agent-identity` path;
+- connect the tested lifecycle adapter to authoritative Agent Substrate
+  read/list operations and the existing router session ledger;
+- add an idempotent accounting release operation for explicit session end,
+  actor deletion, and actor crash;
+- validate the composition with one EPP, Thunder Agent, session affinity, and
+  automatic CPU KV offload; and
+- add a new transport or directed KV controls only if measured recovery,
+  retention, or replay requirements fail.
 
 ## Out of scope
 
 - Production identity, authorization, multi-tenancy, or placement integration
 - Production reliability, capacity, throughput, or latency percentiles
-- Complete crash, reorder, concurrent recovery, deletion, or broker-loss safety
+- Complete concurrent recovery or multi-EPP failover safety
 - A claim that CPU KV retention is session-directed demotion or prefetch
-- A claim that the seven-signal Topology 2 protocol is complete
+- A claim that the authenticated adapter is deployed in llm-d Router
 
 For detailed measurements and interpretation, see
-[RUN-RESULTS-20261212.md](RUN-RESULTS-20261212.md). The current capability and
-gap assessment is in [evidence/EVIDENCE-MAP.md](evidence/EVIDENCE-MAP.md).
+[RUN-RESULTS-20261212.md](RUN-RESULTS-20261212.md). The existing-precedent
+composition result is in [RUN-RESULTS-20261214.md](RUN-RESULTS-20261214.md).
+The current capability and gap assessment is in
+[evidence/EVIDENCE-MAP.md](evidence/EVIDENCE-MAP.md).
 Machine-readable sanitized evidence is under
 [evidence/native-live-bounded/](evidence/native-live-bounded/) and
 [evidence/kv-tier-schema2/](evidence/kv-tier-schema2/).

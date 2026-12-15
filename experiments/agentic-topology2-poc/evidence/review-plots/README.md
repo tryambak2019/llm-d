@@ -4,8 +4,8 @@ These dependency-free SVGs turn the committed sanitized evidence into
 maintainer-facing roadmap, contract, and feasibility comparisons. They contain
 no endpoint, provider object, actor, tool-call, response, or credential values.
 
-- `protocol-contract-coverage.svg`: authenticated identity, transport, and the
-  seven proposed cross-plane signals
+- `protocol-contract-coverage.svg`: reusable existing-main mechanisms,
+  implemented zero-GPU adapters, and the remaining router integration gaps
 - `live-mechanism-accounting.svg`: bounded live actor time and causal/recovery
   counts
 - `kv-retention-feasibility.svg`: replay TTFT across two independent forward

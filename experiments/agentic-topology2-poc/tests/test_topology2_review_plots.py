@@ -46,7 +46,7 @@ class Topology2ReviewPlotsTest(unittest.TestCase):
             live = (first / "live-mechanism-accounting.svg").read_text()
             retention = (first / "kv-retention-feasibility.svg").read_text()
             budget = (first / "bounded-budget-utilization.svg").read_text()
-        self.assertIn("0 verified · 6 partial · 3 missing", protocol)
+        self.assertIn("4 verified · 2 partial · 2 missing", protocol)
         self.assertIn("Actor worker 5.061s", live)
         self.assertIn("Lifecycle overhead 8.753s", live)
         self.assertIn("0.332", retention)

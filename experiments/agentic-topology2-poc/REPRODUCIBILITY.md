@@ -15,11 +15,25 @@ The deterministic causal result is based on these repository revisions:
 These are locally resolved Git references. Reproduction should record fresh
 remote references if the named branches advance.
 
+The existing-precedent composition was assessed separately against upstream
+main at these fetched revisions on 2026-12-14:
+
+| Repository | Revision | Reused boundary |
+| --- | --- | --- |
+| llm-d | `3ad35e52` | Agent identity, session affinity, Thunder Agent, native KV offload |
+| llm-d-async | `e9dff7d` | At-least-once, generation identity, fencing, additive compatibility |
+| Agent Substrate | `a5e8a37ba` | Actor JWT, OIDC/JWKS, lifecycle events, authoritative actor state |
+
+Those revisions ground the architecture decision; they do not rewrite the
+older revisions bound into the already-published live evidence.
+
 ## Reproduce the local result
 
 From `experiments/agentic-topology2-poc`:
 
 ```bash
+python3 -m pip install --requirement requirements-protocol.txt
+
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. \
   python3 -m unittest discover -s tests -v
 

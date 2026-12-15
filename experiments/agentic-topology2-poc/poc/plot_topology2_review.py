@@ -62,12 +62,12 @@ def render_protocol_coverage(contract: dict[str, Any], output: Path) -> None:
     lines = start_svg(
         width,
         height,
-        "Topology 2 protocol contract coverage",
-        "Matrix of authenticated identity, transport, and seven signal contracts. All requirements are partial or missing; none is fully integrated.",
+        "Topology 2 existing-precedent composition",
+        "Matrix separating reusable main-branch mechanisms, implemented adapters, and the two remaining router integration gaps.",
     )
     lines.extend(
         [
-            '<text class="subtitle" x="560" y="59" text-anchor="middle">Partial = mechanism evidence without an integrated cross-plane contract.</text>',
+            '<text class="subtitle" x="560" y="59" text-anchor="middle">Reuse existing ownership; add adapters only at cross-plane trust and recovery boundaries.</text>',
             '<text class="heading" x="42" y="94">Contract</text>',
             '<text class="heading" x="446" y="94">Publisher / owner</text>',
             '<text class="heading" x="650" y="94">Required effect</text>',
@@ -100,7 +100,7 @@ def render_protocol_coverage(contract: dict[str, Any], output: Path) -> None:
         [
             f'<line class="grid" x1="{left}" y1="{footer_y - 24}" x2="1078" y2="{footer_y - 24}"/>',
             f'<text class="heading" x="{left}" y="{footer_y + 5}">Decision:</text>',
-            f'<text class="label" x="112" y="{footer_y + 5}">prioritize identity + transport before claiming any of the seven signal contracts complete.</text>',
+            f'<text class="label" x="112" y="{footer_y + 5}">integrate identity and accounting; test automatic KV before adding directed controls.</text>',
             f'<text class="small" x="1078" y="{footer_y + 5}" text-anchor="end">{counts["verified"]} verified · {counts["partial"]} partial · {counts["missing"]} missing</text>',
         ]
     )

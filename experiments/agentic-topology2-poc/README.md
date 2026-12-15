@@ -1,7 +1,10 @@
 # Agentic Topology 2 PoC
 
-For a one-page view of the demonstrated bounded mechanisms and the remaining
-seven-signal protocol work, see [REVIEW.md](REVIEW.md).
+For a one-page view of the demonstrated bounded mechanisms, reusable
+main-branch precedents, and remaining integration seams, see
+[REVIEW.md](REVIEW.md).
+The zero-GPU composition result and explicit assumptions are recorded in
+[RUN-RESULTS-20261214.md](RUN-RESULTS-20261214.md).
 
 This bounded PoC separates an external agent loop from session-pinned Agent
 Substrate tool actors:
@@ -43,12 +46,37 @@ The HTTP tests bind temporary localhost ports.
 
 ```bash
 cd experiments/agentic-topology2-poc
+python3 -m pip install --requirement requirements-protocol.txt
 PYTHONPATH=. python3 -m unittest discover -s tests -v
 PYTHONPATH=. python3 -m poc.protocol_gate \
   --output-dir artifacts/protocol-gate
 PYTHONPATH=. python3 -m poc.causal_gate \
   --output-dir artifacts/causal-gate
 ```
+
+The zero-GPU gate also exercises the existing-main composition selected for
+the next Topology 2 phase:
+
+```text
+Agent Substrate actor JWT (ES256 or RS256)
+  -> issuer, audience, time, actor-kind, and optional mTLS binding checks
+  -> authenticated actor root + caller conversation leaf
+  -> existing llm-d agent-identity/session key
+
+ate.actor.state_changed / ate.actor.crashed
+  -> reconciliation trigger, never the source of truth
+  -> authoritative Actor read/list
+  -> existing router session ledger: active / idle / released
+```
+
+`poc.identity` implements the cryptographic identity boundary. The OIDC/JWKS
+fetch callback is intentionally supplied by the ingress so deployment can
+reuse its existing TLS, discovery, caching, and unknown-key rate limiting.
+`poc.lifecycle_adapter` implements idempotent event handling and periodic
+repair. Its `RouterSessionAccounting` interface is the remaining narrow
+llm-d-router hook; it moves no KV bytes. Native vLLM offloading and existing
+session affinity remain the default KV mechanism until an integrated result
+shows that directed demotion or prefetch is required.
 
 The gate JSON files contain the assertions and each `events.jsonl` contains the
 shared event vocabulary. The outputs explicitly label deterministic protocol
