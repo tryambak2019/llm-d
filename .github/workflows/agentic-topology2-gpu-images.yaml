@@ -1,0 +1,96 @@
+name: Agentic Topology 2 GPU Harness Images
+
+on:
+  push:
+    branches: [poc/topology2-closed]
+    paths:
+      - .github/workflows/agentic-topology2-gpu-images.yaml
+      - experiments/agentic-topology2-poc/Dockerfile.modal-topology2
+      - experiments/agentic-topology2-poc/Dockerfile.topology2-bridge
+      - experiments/agentic-topology2-poc/modal_topology2.py
+      - experiments/agentic-topology2-poc/topology2-gpu-config.json
+      - experiments/agentic-topology2-poc/poc/topology2_gpu_*.py
+      - experiments/agentic-topology2-poc/scripts/run-topology2-gpu-bounded.sh
+      - experiments/agentic-topology2-poc/tests/test_topology2_gpu_harness.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+concurrency:
+  group: topology2-gpu-images-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ROOT: experiments/agentic-topology2-poc
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Validate separate harness
+        working-directory: ${{ env.ROOT }}
+        run: |
+          bash -n scripts/run-topology2-gpu-bounded.sh
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python -m unittest tests.test_topology2_gpu_harness -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: bridge
+            image: llm-d-agentic-topology2-gpu-bridge
+            dockerfile: experiments/agentic-topology2-poc/Dockerfile.topology2-bridge
+            platforms: linux/amd64,linux/arm64
+          - component: runtime
+            image: llm-d-agentic-topology2-gpu-runtime
+            dockerfile: experiments/agentic-topology2-poc/Dockerfile.modal-topology2
+            platforms: linux/amd64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: metadata
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: |
+            type=sha,format=long,prefix=sha-
+            type=raw,value=poc-topology2
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ env.ROOT }}
+          file: ${{ matrix.dockerfile }}
+          platforms: ${{ matrix.platforms }}
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:buildcache
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:buildcache,mode=max
+      - name: Record immutable reference
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: printf '%s@%s\n' "$IMAGE" "$DIGEST" > "${{ matrix.component }}-image-ref.txt"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: topology2-gpu-${{ matrix.component }}-image-${{ github.sha }}
+          path: ${{ matrix.component }}-image-ref.txt
+          if-no-files-found: error
+          retention-days: 30

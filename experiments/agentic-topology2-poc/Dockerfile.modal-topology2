@@ -1,0 +1,7 @@
+ARG VLLM_IMAGE=docker.io/vllm/vllm-openai@sha256:a4a4c0437bf7240089da5f08aa370c4aee17ae5290f7a3b468825ee26c4c3a6b
+FROM ${VLLM_IMAGE}
+
+RUN ln -sf "$(command -v python3)" /usr/local/bin/python
+
+ENTRYPOINT []
+CMD []

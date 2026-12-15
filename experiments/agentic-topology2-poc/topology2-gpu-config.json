@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "gpu_run_authorized": false,
+  "app": "llmd-agentic-topology2-gpu",
+  "function": "serve_topology2_inference",
+  "kubernetes_context": "kind-llmd-agentic-poc",
+  "namespace": "topology2-cpu-gate",
+  "router_release": "topology2-cpu-gate",
+  "actor": {
+    "atespace": "llm-d-agentic-poc",
+    "name": "agent-1",
+    "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e"
+  },
+  "model": "Qwen/Qwen3-1.7B",
+  "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+  "model_volume": "llmd-agentic-topology1-models",
+  "runtime_image": "",
+  "bridge_image": "",
+  "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
+  "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
+  "source_revisions": {
+    "llmd": "322f7b2bbf28ffffb0d302df35b3531d4b46d7b2",
+    "router": "18d81701a89f7899fad6fbf4380ee90ccba76edf",
+    "substrate": "56ef647b01c95e155a6e15bf8f68b27d3be9925f"
+  },
+  "resources": {
+    "gpu": "L4",
+    "gpu_count": 1,
+    "cpu_request_cores": 8.0,
+    "cpu_limit_cores": 8.0,
+    "memory_mib": 45056,
+    "max_containers": 1,
+    "min_containers": 0,
+    "buffer_containers": 0,
+    "scaledown_window_seconds": 2,
+    "startup_timeout_seconds": 600,
+    "function_timeout_seconds": 900
+  },
+  "bounds": {
+    "maximum_gpu_seconds": 240,
+    "maximum_requests": 3,
+    "request_timeout_seconds": 210,
+    "maximum_preflight_age_seconds": 86400,
+    "l4_usd_per_second": 0.000222,
+    "maximum_gpu_usd": 0.055
+  },
+  "security": {
+    "proxy_auth_required": true,
+    "raw_directory_mode": "0700",
+    "sensitive_file_mode": "0600",
+    "publish_allowlist": [
+      "authorization-report.json",
+      "deployment-report.json",
+      "runtime-identity.json",
+      "signal-report.json",
+      "workload-report.json",
+      "cleanup-report.json",
+      "gpu-window.json",
+      "rca-report.json"
+    ]
+  },
+  "scope": {
+    "control_plane": "topology2-router-substrate-mtls",
+    "inference_plane": "modal-vllm-through-authenticated-cluster-bridge",
+    "integrated_topology2_cross_plane": true,
+    "topology1_harness_reused": false
+  }
+}
