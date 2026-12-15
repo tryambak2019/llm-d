@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 
 ROOT = Path(__file__).parents[1]
+IMMUTABLE_IMAGE = re.compile(r"^ghcr\.io/[^@]+@sha256:[0-9a-f]{64}$")
 
 
 def _load(path: Path) -> dict[str, Any]:
@@ -49,6 +51,7 @@ def evaluate(
     capability: dict[str, Any],
     protocol_model: dict[str, Any],
     kind_gate: dict[str, Any],
+    image_manifest: dict[str, Any],
     repositories: dict[str, Path],
 ) -> dict[str, Any]:
     contract = _load(ROOT / "pre-gpu-gate-config.json")
@@ -64,6 +67,7 @@ def evaluate(
         "kind_gate_zero_gpu": kind_gate.get("gpu_allocated") is False,
         "runtime_gate_stage": kind_gate.get("stage")
         == "real-topology2-zero-gpu-runtime",
+        "image_manifest_zero_gpu": image_manifest.get("gpu_run") is False,
     }
     protocol_checks = protocol_model.get("checks") or {}
     for name in contract["required_protocol_model_checks"]:
@@ -83,6 +87,20 @@ def evaluate(
             identities[name] = {"name": path.name, "unavailable": True, "path_recorded": False}
         checks[f"source:{name}:available"] = not identities[name].get("unavailable", False)
         checks[f"source:{name}:clean"] = identities[name].get("dirty") is False
+    images = image_manifest.get("images") or {}
+    image_sources = {"router_epp": "router", "substrate_ateapi": "substrate"}
+    image_references: dict[str, str] = {}
+    for image_name, source_name in image_sources.items():
+        image = images.get(image_name) or {}
+        reference = image.get("reference")
+        image_references[image_name] = reference if isinstance(reference, str) else ""
+        checks[f"image:{image_name}:immutable"] = bool(
+            isinstance(reference, str) and IMMUTABLE_IMAGE.fullmatch(reference)
+        )
+        checks[f"image:{image_name}:linux_amd64"] = image.get("platform") == "linux/amd64"
+        checks[f"image:{image_name}:source_revision"] = (
+            image.get("source_revision") == identities[source_name].get("revision")
+        )
     for name, revision_key in (
         ("llmd", "expected_llmd_protocol_revision"),
         ("router", "expected_router_revision"),
@@ -102,6 +120,7 @@ def evaluate(
         "errors": errors,
         "checks": checks,
         "source_identities": identities,
+        "image_references": image_references,
         "required_metric_families": contract["required_metric_families"],
         "gpu_allocated": False,
         "network_requests_made": False,
@@ -115,6 +134,7 @@ def main() -> None:
     parser.add_argument("--capability-report", type=Path, required=True)
     parser.add_argument("--protocol-model-report", type=Path, required=True)
     parser.add_argument("--runtime-report", "--kind-gate-report", dest="kind_gate_report", type=Path, required=True)
+    parser.add_argument("--image-manifest", type=Path, required=True)
     parser.add_argument("--llmd-source", type=Path, required=True)
     parser.add_argument("--router-source", type=Path, required=True)
     parser.add_argument("--substrate-source", type=Path, required=True)
@@ -124,6 +144,7 @@ def main() -> None:
         _load(args.capability_report),
         _load(args.protocol_model_report),
         _load(args.kind_gate_report),
+        _load(args.image_manifest),
         {"llmd": args.llmd_source, "router": args.router_source, "substrate": args.substrate_source},
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)

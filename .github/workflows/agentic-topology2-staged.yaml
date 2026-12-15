@@ -3,7 +3,7 @@ name: Agentic Topology 2 Staged Build
 on:
   push:
     branches:
-      - poc/llm-d-agentic-topology2
+      - poc/topology2-closed
     paths:
       - .github/workflows/agentic-topology2-staged.yaml
       - experiments/agentic-topology2-poc/**
@@ -113,6 +113,42 @@ jobs:
             "Raw lifecycle hashes: " +
             ([.raw_sources | to_entries[] | "\(.key)=\(.value)"] | join(", "))
           ' evidence/kv-tier-schema2/MANIFEST.json >> "$GITHUB_STEP_SUMMARY"
+
+  image-preflight:
+    needs: protocol-gate
+    runs-on: ubuntu-latest
+    outputs:
+      epp-image: ${{ steps.images.outputs.epp-image }}
+      substrate-image: ${{ steps.images.outputs.substrate-image }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Verify immutable component images
+        id: images
+        working-directory: ${{ env.POC_ROOT }}
+        run: |
+          epp_image="$(jq -er '.images.router_epp.reference' topology2-images.json)"
+          substrate_image="$(jq -er '.images.substrate_ateapi.reference' topology2-images.json)"
+          for image in "$epp_image" "$substrate_image"; do
+            case "$image" in
+              *@sha256:*) ;;
+              *) echo "image is not pinned by digest: $image" >&2; exit 1 ;;
+            esac
+            docker buildx imagetools inspect "$image"
+          done
+          {
+            echo "epp-image=$epp_image"
+            echo "substrate-image=$substrate_image"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "router_epp=$epp_image"
+            echo "substrate_ateapi=$substrate_image"
+            echo "gpu_run=false"
+          } >> "$GITHUB_STEP_SUMMARY"
   actor-image:
     if: ${{ needs.changes.outputs.actor-image == 'true' }}
     needs:
@@ -182,7 +218,9 @@ jobs:
 
   modal-runtime-image:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_modal_runtime }}
-    needs: protocol-gate
+    needs:
+      - protocol-gate
+      - image-preflight
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -230,6 +268,8 @@ jobs:
             type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache
             type=registry,ref=ghcr.io/${{ github.repository_owner }}/llm-d-agentic-topology1:buildcache
           cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache,mode=max
+          build-args: |
+            EPP_IMAGE=${{ needs.image-preflight.outputs.epp-image }}
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3

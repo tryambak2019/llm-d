@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "gpu_run": false,
+  "images": {
+    "router_epp": {
+      "source_revision": "5fda5f2e820a598df0f967d7b7f293636a65476e",
+      "reference": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:d2347978a41f5d0dde3b9ef5957a08a8d0f868304ea6ee75f7e1e34e4ec19224",
+      "platform": "linux/amd64",
+      "workflow_run": "https://github.com/tryambak2019/llm-d-router/actions/runs/49626737655"
+    },
+    "substrate_ateapi": {
+      "source_revision": "9060dfd8c2c1e79227e66d50077ad860b63a3ab8",
+      "reference": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:32fa40d0c29cde83f11e646467a4677d8487fff3f4ebbf23d256bc8a8f0eb893",
+      "platform": "linux/amd64",
+      "workflow_run": "https://github.com/tryambak2019/substrate/actions/runs/49626035241"
+    }
+  }
+}

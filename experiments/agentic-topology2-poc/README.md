@@ -602,6 +602,7 @@ PYTHONPATH=. python3 -m poc.pre_gpu_gate \
   --capability-report <zero-gpu-capability.json> \
   --protocol-model-report <zero-gpu-protocol-model.json> \
   --runtime-report <real-zero-gpu-runtime.json> \
+  --image-manifest topology2-images.json \
   --llmd-source <llm-d-checkout> \
   --router-source <llm-d-router-checkout> \
   --substrate-source <agent-substrate-checkout> \

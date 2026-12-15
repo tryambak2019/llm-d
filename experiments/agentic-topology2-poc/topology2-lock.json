@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "llm_d_protocol_revision": "6f7e16037aacda09e2f7cc1a19823993dab525cc",
-  "router_revision": "d096b27d87437395cdb73acdd95cc0ed2159347d",
-  "substrate_revision": "b6888463a755381d4bc2cc1215395e752f45ee83",
+  "router_revision": "5fda5f2e820a598df0f967d7b7f293636a65476e",
+  "substrate_revision": "9060dfd8c2c1e79227e66d50077ad860b63a3ab8",
   "protocol_contract_sha256": "5715bc98c85d2c88441843b9a3a3300afff9ccce2a40ce6f8b5ef7c24caf8a12",
   "branches": {
     "llm_d": "poc/topology2-closed",

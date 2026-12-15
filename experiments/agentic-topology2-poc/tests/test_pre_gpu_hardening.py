@@ -13,6 +13,19 @@ from poc.zero_gpu_protocol_gate import run as run_protocol_model
 
 
 class PreGpuHardeningTest(unittest.TestCase):
+    def image_manifest(self, revision: str = "candidate"):
+        return {
+            "gpu_run": False,
+            "images": {
+                name: {
+                    "source_revision": revision,
+                    "reference": f"ghcr.io/example/{name}@sha256:{'a' * 64}",
+                    "platform": "linux/amd64",
+                }
+                for name in ("router_epp", "substrate_ateapi")
+            },
+        }
+
     def test_evidence_bundle_excludes_logs_and_redacts_credentials(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "raw"
@@ -92,6 +105,7 @@ class PreGpuHardeningTest(unittest.TestCase):
                 capability,
                 protocol_model,
                 kind,
+                self.image_manifest("7dc5640a1234"),
                 {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
             )
         self.assertEqual(report["status"], "failed")
@@ -124,11 +138,46 @@ class PreGpuHardeningTest(unittest.TestCase):
                 capability,
                 protocol_model,
                 kind,
+                self.image_manifest(),
                 {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
             )
         self.assertIn("llmd_candidate_revision", report["errors"])
         self.assertIn("router_candidate_revision", report["errors"])
         self.assertIn("substrate_candidate_revision", report["errors"])
+
+    def test_integrated_gate_rejects_mutable_image(self):
+        capability = {"status": "passed", "gpu_allocated": False}
+        protocol_model = run_protocol_model()
+        contract = json.loads(
+            (Path(__file__).parents[1] / "pre-gpu-gate-config.json").read_text()
+        )
+        kind = {
+            "status": "passed",
+            "stage": "real-topology2-zero-gpu-runtime",
+            "gpu_allocated": False,
+            "checks": {name: True for name in contract["required_kind_checks"]},
+            "emitted_metric_families": contract["required_metric_families"],
+        }
+        manifest = self.image_manifest()
+        manifest["images"]["router_epp"]["reference"] = "ghcr.io/example/router:poc"
+        identity = {
+            "name": "repo",
+            "revision": "candidate",
+            "dirty": False,
+            "path_recorded": False,
+        }
+        with (
+            patch("poc.pre_gpu_gate._git_identity", return_value=identity),
+            patch("poc.pre_gpu_gate._git_is_ancestor", return_value=True),
+        ):
+            report = evaluate(
+                capability,
+                protocol_model,
+                kind,
+                manifest,
+                {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
+            )
+        self.assertIn("image:router_epp:immutable", report["errors"])
 
 
 if __name__ == "__main__":
