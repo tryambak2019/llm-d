@@ -8,7 +8,6 @@ on:
       - experiments/agentic-topology2-poc/Dockerfile.modal-topology2
       - experiments/agentic-topology2-poc/Dockerfile.topology2-bridge
       - experiments/agentic-topology2-poc/modal_topology2.py
-      - experiments/agentic-topology2-poc/topology2-gpu-config.json
       - experiments/agentic-topology2-poc/poc/topology2_gpu_*.py
       - experiments/agentic-topology2-poc/scripts/run-topology2-gpu-bounded.sh
       - experiments/agentic-topology2-poc/tests/test_topology2_gpu_harness.py
