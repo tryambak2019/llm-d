@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
-  "expected_router_revision": "7dc5640a",
+  "expected_llmd_protocol_revision": "6f7e16037aacda09e2f7cc1a19823993dab525cc",
+  "expected_router_revision": "09e136e1be5b08c97f4d12be93de724ec4dce8cb",
+  "expected_substrate_revision": "32e320d5304d1599aaf0fd775a7acadcf8f0212c",
   "required_protocol_model_checks": [
     "actor_jwt_verified",
     "spoofed_identity_overwritten",

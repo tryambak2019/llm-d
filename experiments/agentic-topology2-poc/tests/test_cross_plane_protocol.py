@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import unittest
 from pathlib import Path
@@ -69,6 +70,15 @@ class CrossPlaneProtocolTest(unittest.TestCase):
         self.assertEqual(
             [signal["number"] for signal in contract["signals"]],
             list(range(1, 8)),
+        )
+
+    def test_lock_pins_the_protocol_contract(self):
+        root = Path(__file__).parents[1]
+        contract_bytes = (root / "cross-plane-signal-contract.json").read_bytes()
+        lock = json.loads((root / "topology2-lock.json").read_text())
+        self.assertEqual(
+            lock["protocol_contract_sha256"],
+            hashlib.sha256(contract_bytes).hexdigest(),
         )
 
     def test_protocol_closes_the_suspend_resume_release_loop(self):

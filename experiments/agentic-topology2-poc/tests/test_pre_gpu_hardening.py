@@ -98,6 +98,38 @@ class PreGpuHardeningTest(unittest.TestCase):
         self.assertIn("integrated_runtime_declared", report["errors"])
         self.assertFalse(report["gpu_allocated"])
 
+    def test_integrated_gate_checks_all_pinned_repositories(self):
+        capability = {"status": "passed", "gpu_allocated": False}
+        protocol_model = run_protocol_model()
+        contract = json.loads(
+            (Path(__file__).parents[1] / "pre-gpu-gate-config.json").read_text()
+        )
+        kind = {
+            "status": "passed",
+            "gpu_allocated": False,
+            "checks": {name: True for name in contract["required_kind_checks"]},
+            "emitted_metric_families": contract["required_metric_families"],
+        }
+        identity = {
+            "name": "repo",
+            "revision": "candidate",
+            "dirty": False,
+            "path_recorded": False,
+        }
+        with (
+            patch("poc.pre_gpu_gate._git_identity", return_value=identity),
+            patch("poc.pre_gpu_gate._git_is_ancestor", return_value=False),
+        ):
+            report = evaluate(
+                capability,
+                protocol_model,
+                kind,
+                {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
+            )
+        self.assertIn("llmd_candidate_revision", report["errors"])
+        self.assertIn("router_candidate_revision", report["errors"])
+        self.assertIn("substrate_candidate_revision", report["errors"])
+
 
 if __name__ == "__main__":
     unittest.main()

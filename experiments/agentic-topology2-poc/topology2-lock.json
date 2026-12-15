@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "llm_d_protocol_revision": "6f7e16037aacda09e2f7cc1a19823993dab525cc",
+  "router_revision": "09e136e1be5b08c97f4d12be93de724ec4dce8cb",
+  "substrate_revision": "32e320d5304d1599aaf0fd775a7acadcf8f0212c",
+  "protocol_contract_sha256": "5715bc98c85d2c88441843b9a3a3300afff9ccce2a40ce6f8b5ef7c24caf8a12",
+  "branches": {
+    "llm_d": "poc/topology2-closed",
+    "router": "poc/topology2-closed",
+    "substrate": "poc/topology2-closed"
+  }
+}

@@ -85,12 +85,17 @@ def evaluate(
             identities[name] = {"name": path.name, "unavailable": True, "path_recorded": False}
         checks[f"source:{name}:available"] = not identities[name].get("unavailable", False)
         checks[f"source:{name}:clean"] = identities[name].get("dirty") is False
-    try:
-        checks["router_candidate_revision"] = _git_is_ancestor(
-            repositories["router"], contract["expected_router_revision"]
-        )
-    except (OSError, subprocess.SubprocessError):
-        checks["router_candidate_revision"] = False
+    for name, revision_key in (
+        ("llmd", "expected_llmd_protocol_revision"),
+        ("router", "expected_router_revision"),
+        ("substrate", "expected_substrate_revision"),
+    ):
+        try:
+            checks[f"{name}_candidate_revision"] = _git_is_ancestor(
+                repositories[name], contract[revision_key]
+            )
+        except (OSError, subprocess.SubprocessError):
+            checks[f"{name}_candidate_revision"] = False
     errors.extend(name for name, passed in checks.items() if not passed)
     return {
         "schema_version": 1,
