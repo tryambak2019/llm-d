@@ -11,6 +11,7 @@ import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import BinaryIO
 from urllib.parse import urlsplit, urlunsplit
 
 
@@ -61,10 +62,50 @@ UPSTREAM = _origin(_required("TOPOLOGY2_UPSTREAM"))
 MODAL_KEY = _required("MODAL_KEY")
 MODAL_SECRET = _required("MODAL_SECRET")
 SSL_CONTEXT = ssl.create_default_context()
+MAX_BODY_BYTES = 2 * 1024 * 1024
+
+
+def _read_chunked(stream: BinaryIO, limit: int = MAX_BODY_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        line = stream.readline(8193)
+        if not line.endswith(b"\r\n") or len(line) > 8192:
+            raise ValueError("invalid chunk header")
+        try:
+            size = int(line[:-2].split(b";", 1)[0], 16)
+        except ValueError as error:
+            raise ValueError("invalid chunk size") from error
+        if size == 0:
+            while True:
+                trailer = stream.readline(8193)
+                if trailer == b"\r\n":
+                    return b"".join(chunks)
+                if not trailer.endswith(b"\r\n") or len(trailer) > 8192:
+                    raise ValueError("invalid chunk trailer")
+        total += size
+        if total > limit:
+            raise ValueError("request body too large")
+        chunk = stream.read(size)
+        if len(chunk) != size or stream.read(2) != b"\r\n":
+            raise ValueError("truncated chunk")
+        chunks.append(chunk)
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    def _body(self) -> bytes:
+        transfer_encoding = self.headers.get("Transfer-Encoding", "").lower()
+        if "chunked" in {item.strip() for item in transfer_encoding.split(",")}:
+            return _read_chunked(self.rfile)
+        length = int(self.headers.get("Content-Length", "0"))
+        if length < 0 or length > MAX_BODY_BYTES:
+            raise ValueError("invalid content length")
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise ValueError("truncated request body")
+        return body
 
     def do_GET(self) -> None:
         if self.path == "/health/ready":
@@ -83,8 +124,12 @@ class Handler(BaseHTTPRequestHandler):
         correlation_sha256 = (
             hashlib.sha256(correlation.encode()).hexdigest() if correlation else ""
         )
-        length = int(self.headers.get("Content-Length", "0"))
-        body = self.rfile.read(length)
+        try:
+            body = self._body()
+        except (OSError, ValueError):
+            self.send_error(400, "invalid request body")
+            self.close_connection = True
+            return
         headers = {
             name: value
             for name, value in self.headers.items()

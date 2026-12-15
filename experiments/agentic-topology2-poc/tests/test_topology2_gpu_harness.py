@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import importlib
+import io
 import json
 import os
 import stat
@@ -103,6 +105,20 @@ class AuthorizationTests(unittest.TestCase):
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_bridge_decodes_bounded_chunked_request_body(self):
+        with mock.patch.dict(os.environ, {
+            "TOPOLOGY2_UPSTREAM": "https://example.invalid",
+            "MODAL_KEY": "test-key",
+            "MODAL_SECRET": "test-secret",
+        }):
+            bridge = importlib.import_module("poc.topology2_gpu_bridge")
+        self.assertEqual(
+            bridge._read_chunked(io.BytesIO(b"4\r\ntest\r\n3\r\ning\r\n0\r\n\r\n")),
+            b"testing",
+        )
+        with self.assertRaisesRegex(ValueError, "too large"):
+            bridge._read_chunked(io.BytesIO(b"4\r\ntest\r\n0\r\n\r\n"), limit=3)
+
     def test_proxy_readiness_retries_connection_reset(self):
         process = SimpleNamespace(
             process=SimpleNamespace(poll=lambda: None), command=["kubectl-ate", "proxy"]
