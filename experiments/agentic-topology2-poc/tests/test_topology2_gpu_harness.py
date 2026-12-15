@@ -52,11 +52,15 @@ def integrated(config: dict) -> dict:
 class AuthorizationTests(unittest.TestCase):
     @mock.patch.object(authorization, "_git", return_value="")
     @mock.patch.object(authorization.subprocess, "run")
-    def test_frozen_config_is_fail_closed_until_images_are_pinned(self, run, _git):
+    def test_unpinned_config_is_fail_closed(self, run, _git):
         run.return_value.returncode = 1
+        config = passing_config()
+        config["gpu_run_authorized"] = False
+        config["runtime_image"] = ""
+        config["bridge_image"] = ""
         result = authorization.evaluate(
-            CONFIG,
-            integrated(CONFIG),
+            config,
+            integrated(config),
             {"stage": "deployed-topology2-zero-gpu-integration", "status": "passed", "checks": {"x": True}},
             {"llmd": ROOT, "router": ROOT, "substrate": ROOT},
             report_age_seconds=1,

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "gpu_run_authorized": false,
+  "gpu_run_authorized": true,
   "app": "llmd-agentic-topology2-gpu",
   "function": "serve_topology2_inference",
   "kubernetes_context": "kind-llmd-agentic-poc",
@@ -14,12 +14,12 @@
   "model": "Qwen/Qwen3-1.7B",
   "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
   "model_volume": "llmd-agentic-topology1-models",
-  "runtime_image": "",
-  "bridge_image": "",
+  "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-gpu-runtime@sha256:5e4b61551a0a9e5050470d39af73112fa597bdcaa0094a5e46f9452b1579ad32",
+  "bridge_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-gpu-bridge@sha256:36931aba38f0ad80217e60a50d34f85e1faf40f2c21b2a4103a71721595e97d9",
   "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
   "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
   "source_revisions": {
-    "llmd": "322f7b2bbf28ffffb0d302df35b3531d4b46d7b2",
+    "llmd": "4fa7473d842eec4ca89070f6ac2801c989c3e505",
     "router": "18d81701a89f7899fad6fbf4380ee90ccba76edf",
     "substrate": "56ef647b01c95e155a6e15bf8f68b27d3be9925f"
   },
