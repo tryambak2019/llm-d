@@ -269,6 +269,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             records = {
                 "deployment-preflight.json": {"status": "passed"},
                 "substrate-readiness.json": {"status": "passed"},
+                "post-run-substrate-readiness.json": {"status": "passed"},
                 "native-substrate-fixture/substrate-causal-gate.json": {
                     "status": "passed",
                     "actor_count": 5,
@@ -293,6 +294,22 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             report = lifecycle_report(output)
         self.assertEqual(report["status"], "passed")
         self.assertEqual(report["cost"]["estimated_l4_usd"], 0.02472)
+
+    def test_lifecycle_report_fails_without_post_run_readiness(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            (output / "gpu-window.json").write_text(
+                json.dumps(
+                    {
+                        "upper_bound_seconds": 120,
+                        "watchdog_triggered": False,
+                        "app_stop_status": 0,
+                    }
+                )
+            )
+            report = lifecycle_report(output)
+        self.assertEqual(report["status"], "failed")
+        self.assertIn("post_run_substrate_readiness", report["errors"])
 
     def test_runtime_identity_rejects_container_replacement_without_raw_ids(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -335,6 +352,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         self.assertIn("serve_topology1_offload_24g_native", script)
         self.assertIn("runtime-identity.json", script)
         self.assertIn("native-model-canary-http-error.local.json", script)
+        self.assertIn("post-run-substrate-readiness.json", script)
         self.assertIn('ATE_CLI="$ate_cli"', script)
         self.assertIn('SUBSTRATE_SOURCE_ROOT="$substrate_source"', script)
 

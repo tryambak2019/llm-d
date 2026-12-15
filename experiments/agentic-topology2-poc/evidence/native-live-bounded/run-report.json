@@ -1,0 +1,172 @@
+{
+  "checks": {
+    "app_stop_succeeded": true,
+    "cleanup": true,
+    "deployment_preflight": true,
+    "five_actor_workload": true,
+    "gpu_time_cap": true,
+    "model_canary": true,
+    "native_substrate_fixture": true,
+    "post_run_substrate_readiness": true,
+    "single_runtime_identity": true,
+    "substrate_readiness": true,
+    "watchdog_not_triggered": true
+  },
+  "cleanup": {
+    "app_stop_status": 0,
+    "checks": {
+      "app_stopped_with_zero_tasks": true,
+      "zero_running_containers": true
+    },
+    "status": "passed",
+    "watchdog_triggered": false
+  },
+  "content_safety": {
+    "credentials_recorded": false,
+    "operational_identifiers_recorded": false,
+    "prompt_or_response_text_recorded": false,
+    "provider_routes_recorded": false,
+    "raw_logs_recorded": false
+  },
+  "contract": {
+    "gpu": "L4",
+    "max_containers": 1,
+    "maximum_gpu_seconds": 600,
+    "model": "Qwen/Qwen3-1.7B",
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "native_responses": {
+      "enable_thinking": false,
+      "max_output_tokens": 256,
+      "seed": 0,
+      "temperature": 0.7,
+      "top_k": 20,
+      "top_p": 0.8
+    },
+    "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03"
+  },
+  "cost": {
+    "estimated_l4_usd": 0.049852,
+    "gpu_upper_bound_seconds": 242,
+    "maximum_l4_usd": 0.135
+  },
+  "deployment": {
+    "checks": {
+      "authenticated_endpoint": true,
+      "continuation_window": true,
+      "deployed_with_zero_tasks": true,
+      "endpoint_matches": true,
+      "exact_memory_limit": true,
+      "fresh_app_identity": true,
+      "function_identity": true,
+      "function_name": true,
+      "function_timeout_headroom": true,
+      "no_attached_secrets": true,
+      "one_l4": true,
+      "scale_to_zero": true,
+      "single_container_limit": true,
+      "unique_app_name": true,
+      "zero_running_containers": true
+    },
+    "gpu_allocated_during_attestation": false,
+    "status": "passed"
+  },
+  "evidence_kind": "topology2-native-live-bounded-sanitized",
+  "harness_source_revision": "cbcead59fe712d1165acf1b5df79a1977cffffd6",
+  "live_canary": {
+    "actor_effects": 0,
+    "argument_keys": [
+      "key",
+      "value"
+    ],
+    "request_count": 1,
+    "status": "passed",
+    "tool_name": "state_put"
+  },
+  "live_workload": {
+    "actor_count": 5,
+    "all_histories_complete": true,
+    "all_turns_completed": true,
+    "attempt_count": 6,
+    "duplicate_replay_count": 1,
+    "effect_count": 5,
+    "failures": [],
+    "lifecycle": {
+      "actor_worker_seconds": 5.061283,
+      "errors": [],
+      "lifecycle_overhead_seconds": 8.752781,
+      "no_wake_window_transition_count": 0,
+      "valid": true
+    },
+    "negative_controls": {
+      "malformed_rejected_before_dispatch": true,
+      "operation_counts_unchanged": true,
+      "stale_session_epoch_rejected": true,
+      "wrong_tenant_rejected": true
+    },
+    "operation_count": 5,
+    "restart_recovery_count": 1,
+    "status": "passed"
+  },
+  "local_native_fixture": {
+    "actor_count": 5,
+    "failures": [],
+    "lifecycle_valid": true,
+    "negative_controls": {
+      "malformed_rejected_before_dispatch": true,
+      "operation_counts_unchanged": true,
+      "stale_session_epoch_rejected": true,
+      "wrong_tenant_rejected": true
+    },
+    "status": "passed"
+  },
+  "raw_evidence_file_count": 42,
+  "raw_evidence_sha256s_file": "RAW-SHA256SUMS",
+  "result": {
+    "claim": "The pinned live native Responses model selected validated state tools that caused five real suspended Substrate actors to commit durable effects and complete continuations in one bounded lifecycle.",
+    "interpretation_limits": [
+      "one bounded lifecycle, not a production reliability result",
+      "no p95, p99, throughput, or capacity claim",
+      "identity originates in the experiment harness",
+      "fault coverage is limited to the declared reply-loss and restart boundaries"
+    ],
+    "lifecycle_passed": true
+  },
+  "runtime_identity": {
+    "checks": {
+      "single_container_identity": true,
+      "single_function_identity": true
+    },
+    "container_count": 1,
+    "function_count": 1
+  },
+  "schema_version": 1,
+  "substrate_readiness": {
+    "actor_count": 5,
+    "after_live_run": {
+      "all_actor_names_match": true,
+      "all_actor_uids_present": true,
+      "all_actors_suspended": true,
+      "ate_api_server_running": true,
+      "ate_cli_executable": true,
+      "ate_cli_revision_pinned": true,
+      "exact_actor_count_queried": true,
+      "kube_context_present": true,
+      "kubectl_executable": true,
+      "substrate_revision_pinned": true
+    },
+    "before_live_run": {
+      "all_actor_names_match": true,
+      "all_actor_uids_present": true,
+      "all_actors_suspended": true,
+      "ate_api_server_running": true,
+      "ate_cli_executable": true,
+      "ate_cli_revision_pinned": true,
+      "exact_actor_count_queried": true,
+      "kube_context_present": true,
+      "kubectl_executable": true,
+      "substrate_revision_pinned": true
+    },
+    "required_state": "ACTOR_STATE_SUSPENDED"
+  },
+  "substrate_source_revision": "5641b74d36bb902076da2c521f98816ee3237804"
+}

@@ -182,6 +182,8 @@ cleanup() {
       '{schema_version: 1, basis: "client wall-clock from the canary request through verified app stop, rounded up one second", started_at: $started_at, stopped_at: $stopped_at, upper_bound_seconds: (1 + $stopped_epoch - $started_epoch), app_stop_status: $stop_status, watchdog_triggered: $watchdog_triggered}' \
       > "$output_dir/gpu-window.json"
   fi
+  run_substrate_readiness \
+    "$output_dir/post-run-substrate-readiness.json" >/dev/null 2>&1 || true
   (cd "$root" && PYTHONPATH=. python3 -m poc.native_lifecycle_control \
     --output "$output_dir/lifecycle-report.json" report \
     --output-dir "$output_dir") >/dev/null 2>&1 || true

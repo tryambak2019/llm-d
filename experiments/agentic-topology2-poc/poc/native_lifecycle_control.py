@@ -175,6 +175,7 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
 
     deployment = optional("deployment-preflight.json")
     substrate_readiness = optional("substrate-readiness.json")
+    post_run_readiness = optional("post-run-substrate-readiness.json")
     native_fixture = optional("native-substrate-fixture/substrate-causal-gate.json")
     canary = optional("native-model-canary.json")
     workload = optional("substrate-causal-gate.json")
@@ -185,6 +186,8 @@ def lifecycle_report(output_dir: Path) -> dict[str, Any]:
     checks = {
         "deployment_preflight": deployment.get("status") == "passed",
         "substrate_readiness": substrate_readiness.get("status") == "passed",
+        "post_run_substrate_readiness": post_run_readiness.get("status")
+        == "passed",
         "native_substrate_fixture": native_fixture.get("status") == "passed"
         and native_fixture.get("actor_count") == 5,
         "model_canary": canary.get("status") == "passed",

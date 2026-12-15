@@ -479,3 +479,28 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 \
 ```
 
 The staged GitHub workflow runs the same verification on every relevant push.
+
+## Native live bounded mechanism result
+
+One bounded lifecycle from signed harness source
+`cbcead59fe712d1165acf1b5df79a1977cffffd6` passed every gate. The pinned
+Qwen3-1.7B native Responses endpoint selected `state_put` in the canary and in
+five concurrent real-actor turns. Each actor committed exactly one durable
+effect and completed its `function_call_output` continuation. The declared
+reply-loss case replayed one committed result without a second effect, and the
+declared external-loop restart recovered before continuation.
+
+The real-Substrate lifecycle reconciliation and all negative controls passed.
+The lifecycle used one Function and one container, stopped with zero tasks and
+containers, and left all five actors suspended. The conservative GPU upper
+bound was 242 seconds and the estimated L4 cost was $0.049852. The watchdog did
+not trigger.
+
+The permanent security-reduced bundle is under
+`evidence/native-live-bounded/`. It excludes operational identifiers, routes,
+credentials, exact wall-clock correlation, raw logs, prompts, responses, and
+databases. SHA-256 entries bind all 42 locally retained raw artifacts.
+
+This closes the live mechanism edge for one bounded lifecycle. It does not
+establish production identity, repeated reliability, capacity, throughput,
+latency percentiles, or complete fault coverage.
