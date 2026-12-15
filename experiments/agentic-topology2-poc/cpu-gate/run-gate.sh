@@ -16,6 +16,7 @@ ATESPACE=$(jq -r .actor.atespace "$LOCK")
 ACTOR=$(jq -r .actor.name "$LOCK")
 ACTOR_UID=$(jq -r .actor.uid "$LOCK")
 PRINCIPAL="spiffe://cluster.local/ns/$NAMESPACE/sa/topology2-cpu-gate-epp"
+NATIVE_ROUTER_PRINCIPAL="spiffe://cluster.local/ns/ate-system/sa/atenet-router"
 TEMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/topology2-cpu-gate.XXXXXX")
 PF_PID=""
 
@@ -30,6 +31,8 @@ GPU_COUNT=$(kubectl --context "$CONTEXT" get nodes -o json | jq '[.items[].statu
 
 ATE_ARGS=$(kubectl --context "$CONTEXT" -n ate-system get deployment ate-api-server -o json | jq -r '.spec.template.spec.containers[] | select(.name=="ate-api-server") | .args[]')
 rg -Fq -- "--ingress-router-spiffe-id=$PRINCIPAL" <<<"$ATE_ARGS" || { echo "ate-api does not authorize $PRINCIPAL" >&2; exit 1; }
+rg -Fq -- "--ingress-router-spiffe-id=$NATIVE_ROUTER_PRINCIPAL" <<<"$ATE_ARGS" || { echo "ate-api does not authorize $NATIVE_ROUTER_PRINCIPAL" >&2; exit 1; }
+kubectl --context "$CONTEXT" -n ate-system rollout status deployment/atenet-router --timeout=90s >/dev/null
 
 kubectl --context "$CONTEXT" create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl --context "$CONTEXT" apply -f -
 kubectl --context "$CONTEXT" label namespace "$NAMESPACE" ate.dev/api-access=true --overwrite

@@ -21,6 +21,9 @@ digest for ARM64, ate-api and the EPP roll out, the EPP certificate authenticate
 as `spiffe://cluster.local/ns/topology2-cpu-gate/sa/topology2-cpu-gate-epp`, an actor JWT
 is accepted while spoofed identity headers are ignored, a streamed tool call
 produces signals 1 through 4 at ate-api, and the selected actor ends suspended.
+The gate also requires the native `atenet-router` SPIFFE principal to retain its
+ingress-router role and its deployment to be ready; the GPU workload uses that
+authenticated CONNECT path to reach the actor.
 
 Run the complete gate with:
 

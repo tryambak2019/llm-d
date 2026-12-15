@@ -239,6 +239,11 @@ class SeparationTests(unittest.TestCase):
         self.assertLess(runner.index('function calls "$function_ref"'), runner.index('app stop "$app_id"'))
         self.assertNotIn("serve_topology1", runner)
 
+    def test_cpu_gate_preserves_native_actor_router(self):
+        gate = (ROOT / "cpu-gate/run-gate.sh").read_text()
+        self.assertIn("spiffe://cluster.local/ns/ate-system/sa/atenet-router", gate)
+        self.assertIn("rollout status deployment/atenet-router", gate)
+
     def test_modal_app_is_inference_only(self):
         source = (ROOT / "modal_topology2.py").read_text()
         self.assertIn("serve_topology2_inference", source)
