@@ -9,6 +9,7 @@ from unittest.mock import patch
 from poc.evidence_bundle import build_bundle
 from poc.pre_gpu_gate import evaluate
 from poc.rca_report import build_report
+from poc.zero_gpu_protocol_gate import run as run_protocol_model
 
 
 class PreGpuHardeningTest(unittest.TestCase):
@@ -67,6 +68,7 @@ class PreGpuHardeningTest(unittest.TestCase):
 
     def test_integrated_gate_fails_closed_for_current_modal_scope(self):
         capability = {"status": "passed", "gpu_allocated": False}
+        protocol_model = run_protocol_model()
         contract = json.loads(
             (Path(__file__).parents[1] / "pre-gpu-gate-config.json").read_text()
         )
@@ -88,6 +90,7 @@ class PreGpuHardeningTest(unittest.TestCase):
         ):
             report = evaluate(
                 capability,
+                protocol_model,
                 kind,
                 {"llmd": Path("llmd"), "router": Path("router"), "substrate": Path("substrate")},
             )

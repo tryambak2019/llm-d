@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "identity": {
+    "credential": "actor-jwt",
+    "issuer": "agent-substrate-egress",
+    "verifier": "llm-d-gateway",
+    "tenant": "atespace",
+    "session_root": "actor_uid",
+    "caller_identity_headers": "strip-and-replace"
+  },
+  "transport": {
+    "scope": "one-cluster-advisory-signal-stream",
+    "authentication": "service-dns-pod-identity-mtls",
+    "duplicate_handling": "signal-id-idempotent",
+    "gap_handling": "authoritative-get-list-reconciliation",
+    "lost_signal_fallback": "existing-timers"
+  },
+  "envelope_fields": [
+    "protocol_version",
+    "signal_id",
+    "publisher",
+    "sequence",
+    "atespace",
+    "actor_name",
+    "actor_uid",
+    "session_leaf",
+    "payload"
+  ],
+  "signals": [
+    {
+      "number": 1,
+      "name": "session_waits",
+      "publisher": "router",
+      "payload_fields": ["wait_estimate_ms"],
+      "effect": "substrate-policy-may-suspend"
+    },
+    {
+      "number": 2,
+      "name": "tool_call_started",
+      "publisher": "router",
+      "payload_fields": ["tool_call_id"],
+      "effect": "substrate-policy-resumes"
+    },
+    {
+      "number": 3,
+      "name": "turn_ended",
+      "publisher": "router",
+      "payload_fields": ["reason"],
+      "effect": "substrate-policy-keeps-or-idles"
+    },
+    {
+      "number": 4,
+      "name": "inference_pool_saturation",
+      "publisher": "router",
+      "payload_fields": ["saturated"],
+      "effect": "substrate-policy-holds-resumes"
+    },
+    {
+      "number": 5,
+      "name": "actor_suspended",
+      "publisher": "substrate",
+      "payload_fields": ["cause"],
+      "effect": "router-demotes-session-kv"
+    },
+    {
+      "number": 6,
+      "name": "actor_resuming",
+      "publisher": "substrate",
+      "payload_fields": ["cause"],
+      "effect": "router-prefetches-session-kv"
+    },
+    {
+      "number": 7,
+      "name": "actor_closed",
+      "publisher": "substrate",
+      "payload_fields": ["cause"],
+      "effect": "router-releases-session-kv"
+    }
+  ]
+}

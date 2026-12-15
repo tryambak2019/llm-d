@@ -1,6 +1,21 @@
 {
   "schema_version": 1,
   "expected_router_revision": "7dc5640a",
+  "required_protocol_model_checks": [
+    "actor_jwt_verified",
+    "spoofed_identity_overwritten",
+    "forged_actor_jwt_rejected",
+    "tenant_session_separation",
+    "all_seven_signals_observed",
+    "wait_suspends_and_demotes",
+    "saturation_holds_resume",
+    "tool_start_resumes_and_prefetches",
+    "turn_end_reason_observed",
+    "delete_releases_kv",
+    "duplicate_signal_idempotent",
+    "gap_detected_and_authoritatively_reconciled",
+    "zero_gpu"
+  ],
   "required_kind_checks": [
     "one_epp_replica",
     "trusted_identity_injection",

@@ -47,6 +47,7 @@ def _git_is_ancestor(path: Path, revision: str) -> bool:
 
 def evaluate(
     capability: dict[str, Any],
+    protocol_model: dict[str, Any],
     kind_gate: dict[str, Any],
     repositories: dict[str, Path],
 ) -> dict[str, Any]:
@@ -56,6 +57,9 @@ def evaluate(
     checks: dict[str, bool] = {
         "zero_gpu_capability_preflight": capability.get("status") == "passed"
         and capability.get("gpu_allocated") is False,
+        "zero_gpu_protocol_model": protocol_model.get("status") == "passed"
+        and protocol_model.get("stage") == "zero-gpu-cross-plane-protocol-model"
+        and protocol_model.get("gpu_allocated") is False,
         "kind_gate_passed": kind_gate.get("status") == "passed",
         "kind_gate_zero_gpu": kind_gate.get("gpu_allocated") is False,
         "integrated_runtime_declared": (modal.get("scope") or {}).get(
@@ -63,6 +67,9 @@ def evaluate(
         )
         is True,
     }
+    protocol_checks = protocol_model.get("checks") or {}
+    for name in contract["required_protocol_model_checks"]:
+        checks[f"protocol:{name}"] = protocol_checks.get(name) is True
     kind_checks = kind_gate.get("checks") or {}
     for name in contract["required_kind_checks"]:
         checks[f"kind:{name}"] = kind_checks.get(name) is True
@@ -103,6 +110,7 @@ def evaluate(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--capability-report", type=Path, required=True)
+    parser.add_argument("--protocol-model-report", type=Path, required=True)
     parser.add_argument("--kind-gate-report", type=Path, required=True)
     parser.add_argument("--llmd-source", type=Path, required=True)
     parser.add_argument("--router-source", type=Path, required=True)
@@ -111,6 +119,7 @@ def main() -> None:
     args = parser.parse_args()
     report = evaluate(
         _load(args.capability_report),
+        _load(args.protocol_model_report),
         _load(args.kind_gate_report),
         {"llmd": args.llmd_source, "router": args.router_source, "substrate": args.substrate_source},
     )

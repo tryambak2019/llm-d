@@ -564,6 +564,28 @@ runs use the current contract and never rewrite historical cost assumptions.
 
 ## Integrated pre-GPU gate
 
+### Zero-GPU cross-plane protocol model
+
+`cross-plane-signal-contract.json` defines the versioned seven-signal contract
+between the router and Agent Substrate. The executable model covers actor JWT
+verification, caller-header replacement, tenant and actor-UID session
+separation, advisory stream duplicate and gap handling, Substrate-owned
+suspend/resume policy, and router-owned session KV demote, prefetch, and
+release effects.
+
+Generate its report without a cluster, network request, or GPU:
+
+```bash
+PYTHONPATH=. python3 -m poc.zero_gpu_protocol_gate \
+  --output artifacts/zero-gpu-protocol-model.json
+```
+
+The report stage is `zero-gpu-cross-plane-protocol-model`. It uses a fake
+policy and fake KV controller and therefore cannot satisfy the one-EPP kind
+gate or authorize a GPU run. The deployed gate must exercise the same contract
+through verified Gateway identity, one EPP, Agent Substrate lifecycle events,
+and a session-addressable KV controller.
+
 `pre-gpu-gate-config.json` is the fail-closed contract for the next integrated
 Topology 2 run. It requires a passing zero-GPU capability report, a passing
 one-EPP kind report, clean source identities, the router candidate commit, all
@@ -573,6 +595,7 @@ vLLM metric families. Generate the report locally with:
 ```bash
 PYTHONPATH=. python3 -m poc.pre_gpu_gate \
   --capability-report <zero-gpu-capability.json> \
+  --protocol-model-report <zero-gpu-protocol-model.json> \
   --kind-gate-report <one-epp-kind-gate.json> \
   --llmd-source <llm-d-checkout> \
   --router-source <llm-d-router-checkout> \
