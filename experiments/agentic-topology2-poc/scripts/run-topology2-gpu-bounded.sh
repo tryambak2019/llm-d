@@ -57,15 +57,25 @@ finalize() {
   [[ "$finalized" == 0 ]] || return "$original_status"
   finalized=1
   set +e
-  [[ -z "$watchdog_pid" ]] || { kill "$watchdog_pid" 2>/dev/null; wait "$watchdog_pid" 2>/dev/null; }
   [[ -z "$workload_pid" ]] || { kill "$workload_pid" 2>/dev/null; wait "$workload_pid" 2>/dev/null; }
   [[ -z "$logger_pid" ]] || { kill "$logger_pid" 2>/dev/null; wait "$logger_pid" 2>/dev/null; }
   [[ -z "$port_forward_pid" ]] || { kill "$port_forward_pid" 2>/dev/null; wait "$port_forward_pid" 2>/dev/null; }
+  calls_status=99; stats_status=99; metrics_status=99; billing_after_status=99
+  stopped_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   if [[ -n "$app_id" ]]; then
     "${modal[@]}" function logs "$function_ref" --tail 1000 --timestamps \
       --show-function-id --show-container-id >"$output_dir/modal-tail.local.log" 2>&1
+    if [[ "$gpu_started_epoch" != 0 ]]; then
+      "${modal[@]}" function calls "$function_ref" --since "$gpu_started_iso" --until "$stopped_iso" --json >"$output_dir/modal-function-calls.local.json" 2>"$output_dir/modal-function-calls.local.err"
+      calls_status=$?
+      "${modal[@]}" function stats "$function_ref" --since "$gpu_started_iso" --until "$stopped_iso" --json >"$output_dir/modal-function-stats.local.json" 2>"$output_dir/modal-function-stats.local.err"
+      stats_status=$?
+      "${modal[@]}" function metrics "$function_ref" --group containers --group cpu --group memory --group gpu --since "$gpu_started_iso" --until "$stopped_iso" --bucket-size 1m --json >"$output_dir/modal-function-metrics.local.json" 2>"$output_dir/modal-function-metrics.local.err"
+      metrics_status=$?
+    fi
     "${modal[@]}" app stop "$app_id" --yes >"$output_dir/modal-stop.local.log" 2>&1
   fi
+  [[ -z "$watchdog_pid" ]] || { kill "$watchdog_pid" 2>/dev/null; wait "$watchdog_pid" 2>/dev/null; }
   kubectl --context "$context" -n "$namespace" get pods -l app.kubernetes.io/component=gpu-bridge -o json >"$output_dir/bridge-kubernetes-before-delete.local.json" 2>/dev/null
   kubectl --context "$context" -n "$namespace" get events -o json >"$output_dir/bridge-events.local.json" 2>/dev/null
   if [[ ! -f "$output_dir/bridge.local.log" ]]; then
@@ -90,16 +100,6 @@ finalize() {
     done
   else
     jq -n '{schema_version:1,stage:"topology2-gpu-cleanup",status:"passed",errors:[],checks:{app_stopped:true,zero_gpu_containers:true,bridge_deleted:true},credentials_recorded:false}' >"$output_dir/cleanup-report.json"
-  fi
-  calls_status=99; stats_status=99; metrics_status=99; billing_after_status=99
-  stopped_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  if [[ -n "$app_id" && "$gpu_started_epoch" != 0 ]]; then
-    "${modal[@]}" function calls "$function_ref" --since "$gpu_started_iso" --until "$stopped_iso" --json >"$output_dir/modal-function-calls.local.json" 2>"$output_dir/modal-function-calls.local.err"
-    calls_status=$?
-    "${modal[@]}" function stats "$function_ref" --since "$gpu_started_iso" --until "$stopped_iso" --json >"$output_dir/modal-function-stats.local.json" 2>"$output_dir/modal-function-stats.local.err"
-    stats_status=$?
-    "${modal[@]}" function metrics "$function_ref" --group containers --group cpu --group memory --group gpu --since "$gpu_started_iso" --until "$stopped_iso" --bucket-size 1m --json >"$output_dir/modal-function-metrics.local.json" 2>"$output_dir/modal-function-metrics.local.err"
-    metrics_status=$?
   fi
   "${modal[@]}" environment billing report main --for today --resolution h --show-resources --json >"$output_dir/modal-billing-after.local.json" 2>"$output_dir/modal-billing-after.local.err"
   billing_after_status=$?

@@ -236,6 +236,7 @@ class SeparationTests(unittest.TestCase):
         self.assertIn("function metrics", runner)
         self.assertIn("billing report", runner)
         self.assertIn("topology2_gpu_observability", runner)
+        self.assertLess(runner.index('function calls "$function_ref"'), runner.index('app stop "$app_id"'))
         self.assertNotIn("serve_topology1", runner)
 
     def test_modal_app_is_inference_only(self):
