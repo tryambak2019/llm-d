@@ -1,5 +1,8 @@
 # Agentic Topology 2 PoC
 
+For a one-page view of the demonstrated bounded mechanisms and the remaining
+seven-signal protocol work, see [REVIEW.md](REVIEW.md).
+
 This bounded PoC separates an external agent loop from session-pinned Agent
 Substrate tool actors:
 
