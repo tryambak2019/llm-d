@@ -39,6 +39,10 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         errors.append("the exact Modal client version is required")
     if config.get("gpu") != "L4":
         errors.append("one L4 is required")
+    if config.get("modal_cpu_request_cores") != 8.0:
+        errors.append("Modal CPU request must be exactly eight physical cores")
+    if config.get("modal_cpu_limit_cores") != 8.0:
+        errors.append("Modal CPU hard limit must be exactly eight physical cores")
     if config.get("modal_memory_bytes") != 44 * GIB:
         errors.append("Modal memory request and hard limit must be exactly 44 GiB")
     if "maximum_memory_peak_bytes" in config:
@@ -117,12 +121,24 @@ def validate_kv_tier_validation_config(config: dict[str, Any]) -> list[str]:
         errors.append("the per-lifecycle L4 cap must be $0.135")
     if cost.get("maximum_aggregate_gpu_usd") != 0.27:
         errors.append("the aggregate L4 cap must be $0.27")
-    if cost.get("maximum_aggregate_modal_usd") != 0.40:
-        errors.append("the aggregate Modal cap must be $0.40")
-    if cost.get("l4_usd_per_second") != 0.000206:
-        errors.append("the verified Modal L4 rate must be $0.000206 per second")
+    if cost.get("maximum_modal_usd_per_lifecycle") != 0.325:
+        errors.append("the per-lifecycle total Modal cap must be $0.325")
+    if cost.get("maximum_aggregate_modal_usd") != 0.65:
+        errors.append("the aggregate Modal cap must be $0.65")
+    if cost.get("l4_usd_per_second") != 0.000222:
+        errors.append("the verified Modal L4 rate must be $0.000222 per second")
     if cost.get("memory_usd_per_gib_second") != 0.00000222:
         errors.append("the verified Modal memory rate must be $0.00000222/GiB/s")
     if cost.get("cpu_usd_per_core_second") != 0.0000131:
         errors.append("the verified Modal CPU rate must be $0.0000131/core/s")
+    maximum_seconds = cost.get("maximum_gpu_seconds_per_lifecycle", 0)
+    estimated_per_lifecycle = maximum_seconds * (
+        cost.get("l4_usd_per_second", 0)
+        + 44 * cost.get("memory_usd_per_gib_second", 0)
+        + 8 * cost.get("cpu_usd_per_core_second", 0)
+    )
+    if estimated_per_lifecycle > cost.get("maximum_modal_usd_per_lifecycle", 0):
+        errors.append("the per-lifecycle total cap does not cover pinned resources")
+    if 2 * estimated_per_lifecycle > cost.get("maximum_aggregate_modal_usd", 0):
+        errors.append("the aggregate total cap does not cover two pinned lifecycles")
     return errors

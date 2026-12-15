@@ -1,4 +1,4 @@
-"""Extract redacted vLLM, GPU, and memory samples from Modal logs."""
+"""Extract redacted EPP, vLLM, GPU, and memory samples from Modal logs."""
 
 from __future__ import annotations
 
@@ -55,6 +55,9 @@ def summarize(samples: list[dict[str, Any]]) -> dict[str, Any]:
     vllm_names = sorted(
         {name for sample in samples for name in (sample.get("vllm") or {})}
     )
+    epp_names = sorted(
+        {name for sample in samples for name in (sample.get("epp") or {})}
+    )
     memory_names = sorted(
         {name for sample in samples for name in (sample.get("memory") or {})}
     )
@@ -81,6 +84,16 @@ def summarize(samples: list[dict[str, Any]]) -> dict[str, Any]:
                 ]
             )
             for name in vllm_names
+        },
+        "epp": {
+            name: numeric_summary(
+                [
+                    float(sample["epp"][name])
+                    for sample in samples
+                    if name in (sample.get("epp") or {})
+                ]
+            )
+            for name in epp_names
         },
         "memory": {
             name: numeric_summary(
@@ -117,10 +130,12 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
         raise RuntimeError("Modal log contains no topology2_metric_sample records")
     output_dir.mkdir(parents=True, exist_ok=True)
     vllm_path = output_dir / "vllm-timeseries.jsonl"
+    epp_path = output_dir / "epp-timeseries.jsonl"
     gpu_path = output_dir / "gpu-timeseries.jsonl"
     memory_path = output_dir / "memory-timeseries.jsonl"
     with (
         vllm_path.open("w", encoding="utf-8") as vllm_output,
+        epp_path.open("w", encoding="utf-8") as epp_output,
         gpu_path.open("w", encoding="utf-8") as gpu_output,
         memory_path.open("w", encoding="utf-8") as memory_output,
     ):
@@ -136,6 +151,12 @@ def write_evidence(log_path: Path, output_dir: Path) -> dict[str, Any]:
             vllm_output.write(
                 json.dumps(
                     common | {"metrics": sample.get("vllm") or {}}, sort_keys=True
+                )
+                + "\n"
+            )
+            epp_output.write(
+                json.dumps(
+                    common | {"metrics": sample.get("epp") or {}}, sort_keys=True
                 )
                 + "\n"
             )

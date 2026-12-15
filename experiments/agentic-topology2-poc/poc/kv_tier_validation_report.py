@@ -303,6 +303,12 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         * (config["modal_memory_bytes"] / 1024**3)
         * config["cost"]["memory_usd_per_gib_second"]
     )
+    cpu_cost_usd = (
+        gpu_upper_bound_seconds
+        * config["modal_cpu_request_cores"]
+        * config["cost"]["cpu_usd_per_core_second"]
+    )
+    total_modal_cost_usd = gpu_cost_usd + memory_cost_usd + cpu_cost_usd
     negative_control_miss = all(
         control_windows[name]["valid"] and control_windows[name]["delta"] == 0
         for name in ("load_bytes", "external_hits")
@@ -367,6 +373,8 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         <= config["cost"]["maximum_gpu_seconds_per_lifecycle"],
         "gpu-watchdog-not-triggered": gpu_window.get("watchdog_triggered") is False,
         "gpu-cost-cap": gpu_cost_usd <= config["cost"]["maximum_gpu_usd_per_lifecycle"],
+        "total-modal-cost-cap": total_modal_cost_usd
+        <= config["cost"]["maximum_modal_usd_per_lifecycle"],
         "workload-completed-under-hard-memory-limit": (
             workload_completed_under_hard_limit
         ),
@@ -418,7 +426,8 @@ def build_report(output_dir: Path) -> dict[str, Any]:
         "gpu_upper_bound_seconds": gpu_upper_bound_seconds,
         "estimated_gpu_cost_usd": gpu_cost_usd,
         "estimated_memory_cost_usd": memory_cost_usd,
-        "estimated_modal_cost_excluding_cpu_usd": gpu_cost_usd + memory_cost_usd,
+        "estimated_cpu_cost_usd": cpu_cost_usd,
+        "estimated_modal_cost_usd": total_modal_cost_usd,
         "hard_memory_limit_bytes": config["modal_memory_bytes"],
         "hard_memory_limit_attested": hard_memory_limit_attested,
         "workload_completed_under_hard_memory_limit": (

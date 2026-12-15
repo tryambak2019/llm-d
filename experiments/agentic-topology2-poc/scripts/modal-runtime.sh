@@ -375,6 +375,10 @@ PY
       --output "$output_dir/config.json")
     function_ref="$modal_app_name/serve_topology1_offload_24g"
     "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
+    "${modal[@]}" environment billing report main --for today \
+      --resolution h --show-resources --json \
+      > "$output_dir/modal-billing-before.json" \
+      2> "$output_dir/modal-billing-before.err" || true
     "${modal[@]}" function info "$function_ref" --json \
       > "$output_dir/modal-function-info.json"
     function_id="$(jq -er '.object_id | select(startswith("fu-"))' \
@@ -426,6 +430,10 @@ PY
       fi
       "${modal[@]}" app list --json \
         > "$output_dir/modal-app-state-after.json" 2>/dev/null || true
+      "${modal[@]}" environment billing report main --for today \
+        --resolution h --show-resources --json \
+        > "$output_dir/modal-billing-after.json" \
+        2> "$output_dir/modal-billing-after.err" || true
       if [[ "$gpu_started_epoch" != 0 ]]; then
         gpu_stopped_epoch="$(date -u +%s)"
         gpu_stopped_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -498,6 +506,10 @@ PY
       --log "$output_dir/modal.log" --output-dir "$output_dir/metrics")
     (cd "$root" && PYTHONPATH=. python3 -m poc.kv_tier_validation_report \
       --output-dir "$output_dir")
+    (cd "$root" && PYTHONPATH=. python3 -m poc.rca_report \
+      --root "$output_dir" --output "$output_dir/rca-report.json")
+    (cd "$root" && PYTHONPATH=. python3 -m poc.evidence_bundle \
+      --source "$output_dir" --destination "$output_dir/publishable")
     printf 'KV tier validation evidence saved to %s\n' "$output_dir"
     ;;
   *)

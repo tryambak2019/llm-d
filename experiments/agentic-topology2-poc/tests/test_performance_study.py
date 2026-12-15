@@ -446,6 +446,9 @@ class PerformanceStudyTest(unittest.TestCase):
             "errors": [],
             "gpu": {"utilization_gpu_percent": 50.0},
             "vllm": {"vllm:kv_cache_usage_perc": 0.25},
+            "epp": {
+                'llm_d_epp_thunder_agent_lifecycle_operations_total{operation="release",outcome="applied"}': 1.0
+            },
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -458,6 +461,13 @@ class PerformanceStudyTest(unittest.TestCase):
                 evidence["gpu"]["utilization_gpu_percent"]["maximum"], 50.0
             )
             self.assertTrue((root / "metrics" / "vllm-timeseries.jsonl").exists())
+            self.assertTrue((root / "metrics" / "epp-timeseries.jsonl").exists())
+            self.assertEqual(
+                evidence["epp"][
+                    'llm_d_epp_thunder_agent_lifecycle_operations_total{operation="release",outcome="applied"}'
+                ]["maximum"],
+                1.0,
+            )
 
     def test_counter_delta_excludes_prometheus_created_timestamp(self):
         samples = [

@@ -6,6 +6,8 @@
   "vllm_version": "0.31.0",
   "modal_client_version": "1.7.0",
   "gpu": "L4",
+  "modal_cpu_limit_cores": 8.0,
+  "modal_cpu_request_cores": 8.0,
   "modal_memory_bytes": 47244640256,
   "cpu_offload_bytes": 25769803776,
   "session_count": 4,
@@ -52,11 +54,12 @@
   "cost": {
     "maximum_gpu_seconds_per_lifecycle": 600,
     "maximum_aggregate_gpu_seconds": 1200,
-    "l4_usd_per_second": 0.000206,
+    "l4_usd_per_second": 0.000222,
     "memory_usd_per_gib_second": 0.00000222,
     "cpu_usd_per_core_second": 0.0000131,
     "maximum_gpu_usd_per_lifecycle": 0.135,
     "maximum_aggregate_gpu_usd": 0.27,
-    "maximum_aggregate_modal_usd": 0.40
+    "maximum_modal_usd_per_lifecycle": 0.325,
+    "maximum_aggregate_modal_usd": 0.65
   }
 }

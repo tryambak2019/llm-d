@@ -265,7 +265,8 @@ def render_budget_utilization(
         (
             "KV aggregate non-CPU cost",
             aggregate["estimated_aggregate_modal_cost_excluding_cpu_usd"],
-            cost["maximum_aggregate_modal_usd"],
+            aggregate["estimated_aggregate_modal_cost_excluding_cpu_usd"]
+            + aggregate["aggregate_modal_cpu_cost_headroom_usd"],
             "USD",
         ),
     ]

@@ -24,6 +24,8 @@ def public_config(endpoint: str = "") -> dict[str, Any]:
         "modal": {
             "app": MODAL_APP,
             "gpu": CONTRACT["gpu"],
+            "cpu_request_cores": CONTRACT["cpu_request_cores"],
+            "cpu_limit_cores": CONTRACT["cpu_limit_cores"],
             "image": os.environ.get("TOPOLOGY2_MODAL_IMAGE", DEFAULT_RUNTIME_IMAGE),
             "max_containers": CONTRACT["max_containers"],
             "min_containers": CONTRACT["min_containers"],
@@ -61,6 +63,7 @@ def public_config(endpoint: str = "") -> dict[str, Any]:
                 os.environ.get("TOPOLOGY2_REPETITIONS", str(CONTRACT["repetitions"]))
             ),
         },
+        "scope": CONTRACT["scope"],
         "rca": {
             "client_events": "events.jsonl",
             "comparison": "comparison.json",
@@ -80,6 +83,10 @@ def validate_config(config: dict[str, Any], *, require_live: bool) -> list[str]:
     image = str(config["modal"]["image"])
     if "@sha256:" not in image:
         errors.append("TOPOLOGY2_MODAL_IMAGE must be an immutable image digest")
+    if config["modal"].get("cpu_request_cores") != 8.0:
+        errors.append("Modal CPU request must be exactly eight physical cores")
+    if config["modal"].get("cpu_limit_cores") != 8.0:
+        errors.append("Modal CPU hard limit must be exactly eight physical cores")
     inference = config["inference"]
     if inference["model"] != CONTRACT["model"]:
         errors.append("TOPOLOGY2_INFERENCE_MODEL must match the pinned model")

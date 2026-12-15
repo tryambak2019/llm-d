@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "expected_router_revision": "7dc5640a",
+  "required_kind_checks": [
+    "one_epp_replica",
+    "trusted_identity_injection",
+    "spoofed_identity_rejected",
+    "agent_substrate_mtls",
+    "authoritative_get_actor",
+    "authoritative_list_actors",
+    "thunder_mark_active",
+    "thunder_mark_idle",
+    "thunder_release",
+    "automatic_cpu_kv_offload",
+    "epp_restart_reconciliation",
+    "actor_delete_release",
+    "zero_gpu"
+  ],
+  "required_metric_families": [
+    "llm_d_epp_agent_identity_requests_total",
+    "llm_d_epp_agent_substrate_requests_total",
+    "llm_d_epp_agent_substrate_reconcile_total",
+    "llm_d_epp_thunder_agent_sessions",
+    "llm_d_epp_thunder_agent_lifecycle_operations_total",
+    "vllm:kv_offload_store_bytes_total",
+    "vllm:kv_offload_load_bytes_total",
+    "vllm:external_prefix_cache_hits_total"
+  ]
+}

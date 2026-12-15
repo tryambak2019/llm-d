@@ -33,6 +33,8 @@ EMBEDDED_LIVE_CONFIG = {
     "actor_count": 5,
     "app": "llmd-agentic-topology1",
     "buffer_containers": 0,
+    "cpu_limit_cores": 8.0,
+    "cpu_request_cores": 8.0,
     "function_timeout_seconds": 900,
     "gpu": "L4",
     "inference_timeout_seconds": 180,
@@ -52,7 +54,12 @@ EMBEDDED_LIVE_CONFIG = {
     "proxy_auth_required": True,
     "repetitions": 1,
     "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
-    "scaledown_window_seconds": 300,
+    "scope": {
+        "control_plane": "topology1-embedded-epp",
+        "integrated_topology2_cross_plane": False,
+        "supported_claim": "automatic-cpu-kv-mechanism-only",
+    },
+    "scaledown_window_seconds": 2,
     "startup_timeout_seconds": 600,
     "temperature": 0,
 }
@@ -77,6 +84,10 @@ KV_TIER_VALIDATION_OFFLOAD_BYTES = 24 * 1024**3
 KV_TIER_VALIDATION_TIMEOUT_SECONDS = 600
 MODAL_MEMORY_MIB = 48 * 1024
 KV_TIER_VALIDATION_MEMORY_MIB = 44 * 1024
+GPU_CPU = (
+    LIVE_CONFIG["cpu_request_cores"],
+    LIVE_CONFIG["cpu_limit_cores"],
+)
 
 REGISTRY_IMAGE = os.environ.get("LLMD_TOPOLOGY1_IMAGE", DEFAULT_IMAGE)
 if "@sha256:" not in REGISTRY_IMAGE:
@@ -272,8 +283,18 @@ _PROMETHEUS_FAMILIES = (
     "vllm:time_to_first_token_seconds",
 )
 
+_EPP_PROMETHEUS_FAMILIES = (
+    "llm_d_epp_agent_identity_requests_total",
+    "llm_d_epp_agent_substrate_requests_total",
+    "llm_d_epp_agent_substrate_reconcile_total",
+    "llm_d_epp_thunder_agent_sessions",
+    "llm_d_epp_thunder_agent_lifecycle_operations_total",
+)
 
-def _selected_prometheus_samples(payload: str) -> dict[str, float]:
+
+def _selected_prometheus_samples(
+    payload: str, families: tuple[str, ...] = _PROMETHEUS_FAMILIES
+) -> dict[str, float]:
     samples: dict[str, float] = {}
     for line in payload.splitlines():
         if not line or line.startswith("#"):
@@ -286,7 +307,7 @@ def _selected_prometheus_samples(payload: str) -> dict[str, float]:
         selected = (
             any(
                 name == family or name.startswith(f"{family}_")
-                for family in _PROMETHEUS_FAMILIES
+                for family in families
             )
             or "mfu" in name.lower()
         )
@@ -672,6 +693,14 @@ class _MetricsSampler:
                 vllm = {}
                 errors.append(f"vllm:{type(error).__name__}")
             try:
+                epp = _selected_prometheus_samples(
+                    _read_text("http://127.0.0.1:9090/metrics", timeout=3),
+                    _EPP_PROMETHEUS_FAMILIES,
+                )
+            except (OSError, RuntimeError, ValueError) as error:
+                epp = {}
+                errors.append(f"epp:{type(error).__name__}")
+            try:
                 gpu = _gpu_sample() if self.include_gpu else {}
             except (OSError, subprocess.SubprocessError, ValueError) as error:
                 gpu = {}
@@ -694,6 +723,7 @@ class _MetricsSampler:
                         "wall_time": time.time(),
                         "monotonic_ns": time.monotonic_ns(),
                         "vllm": vllm,
+                        "epp": epp,
                         "gpu": gpu,
                         "memory": memory,
                         "errors": errors,
@@ -995,7 +1025,8 @@ def _serve_topology1_endpoint(kv_offload_bytes: int, *, hardware: str = "gpu") -
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=MODAL_MEMORY_MIB,
+    cpu=GPU_CPU,
+    memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -1021,8 +1052,8 @@ if cpu_runtime_image is not None:
 
     @app.function(
         image=cpu_runtime_image,
-        cpu=8.0,
-        memory=MODAL_MEMORY_MIB,
+        cpu=GPU_CPU,
+        memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB),
         volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
         timeout=LIVE_CONFIG["function_timeout_seconds"],
         startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -1045,7 +1076,8 @@ if cpu_runtime_image is not None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
-    memory=MODAL_MEMORY_MIB,
+    cpu=GPU_CPU,
+    memory=(MODAL_MEMORY_MIB, MODAL_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],
     startup_timeout=LIVE_CONFIG["startup_timeout_seconds"],
@@ -1068,6 +1100,7 @@ def serve_topology1_offload() -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
+    cpu=GPU_CPU,
     memory=(KV_TIER_VALIDATION_MEMORY_MIB, KV_TIER_VALIDATION_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=KV_TIER_VALIDATION_TIMEOUT_SECONDS,
@@ -1091,6 +1124,7 @@ def serve_topology1_offload_24g() -> None:
 @app.function(
     image=runtime_image,
     gpu=LIVE_CONFIG["gpu"],
+    cpu=GPU_CPU,
     memory=(KV_TIER_VALIDATION_MEMORY_MIB, KV_TIER_VALIDATION_MEMORY_MIB),
     volumes={MODEL_MOUNT: model_volume.with_mount_options(read_only=True)},
     timeout=LIVE_CONFIG["function_timeout_seconds"],

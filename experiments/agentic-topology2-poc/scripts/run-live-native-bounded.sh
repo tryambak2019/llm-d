@@ -8,6 +8,7 @@ readonly kv_config="$root/kv-tier-validation-config.json"
 readonly base_app_name="$(jq -r .app "$config")"
 readonly modal_client_version="$(jq -r .modal_client_version "$kv_config")"
 readonly preflight_report="${TOPOLOGY2_PREFLIGHT_REPORT:-}"
+readonly integrated_preflight_report="${TOPOLOGY2_INTEGRATED_PREFLIGHT_REPORT:-}"
 readonly authorization="${TOPOLOGY2_GPU_RUN_AUTHORIZED:-}"
 readonly run_id="$(date -u +%Y%m%d-%H%M%S)"
 readonly app_name="$base_app_name-native-$run_id-$$"
@@ -54,6 +55,16 @@ trap pre_gpu_cleanup EXIT
   printf 'Error: the zero-GPU capability preflight did not pass\n' >&2
   exit 2
 }
+[[ -f "$integrated_preflight_report" ]] || {
+  printf 'Error: TOPOLOGY2_INTEGRATED_PREFLIGHT_REPORT is required\n' >&2
+  exit 2
+}
+jq -e '.stage == "integrated-topology2-pre-gpu-gate" and
+  .status == "passed" and .gpu_allocated == false' \
+  "$integrated_preflight_report" >/dev/null || {
+  printf 'Error: the integrated Topology 2 pre-GPU gate did not pass\n' >&2
+  exit 2
+}
 [[ -n ${TOPOLOGY2_INFERENCE_MODEL:-} ]] || {
   printf 'Error: TOPOLOGY2_INFERENCE_MODEL is required\n' >&2
   exit 2
@@ -81,6 +92,10 @@ jq -e \
 run_substrate_readiness "$output_dir/substrate-readiness.json"
 "${modal[@]}" app list --json > "$output_dir/modal-app-state-before.json"
 "${modal[@]}" container list --json > "$output_dir/modal-containers-before.json"
+"${modal[@]}" environment billing report main --for today \
+  --resolution h --show-resources --json \
+  > "$output_dir/modal-billing-before.json" \
+  2> "$output_dir/modal-billing-before.err" || true
 if jq -e --arg app_name "$app_name" \
   'any(.[]?; .description == $app_name)' \
   "$output_dir/modal-app-state-before.json" >/dev/null; then
@@ -181,7 +196,25 @@ cleanup() {
       --argjson watchdog_triggered "$watchdog_triggered" \
       '{schema_version: 1, basis: "client wall-clock from the canary request through verified app stop, rounded up one second", started_at: $started_at, stopped_at: $stopped_at, upper_bound_seconds: (1 + $stopped_epoch - $started_epoch), app_stop_status: $stop_status, watchdog_triggered: $watchdog_triggered}' \
       > "$output_dir/gpu-window.json"
+    "${modal[@]}" function calls "$function_ref" \
+      --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
+      > "$output_dir/modal-function-calls.json" \
+      2> "$output_dir/modal-function-calls.err" || true
+    "${modal[@]}" function stats "$function_ref" \
+      --since "$gpu_started_iso" --until "$gpu_stopped_iso" --json \
+      > "$output_dir/modal-function-stats.json" \
+      2> "$output_dir/modal-function-stats.err" || true
+    "${modal[@]}" function metrics "$function_ref" \
+      --group containers --group cpu --group memory --group gpu \
+      --since "$gpu_started_iso" --until "$gpu_stopped_iso" \
+      --bucket-size 1m --json \
+      > "$output_dir/modal-function-metrics.json" \
+      2> "$output_dir/modal-function-metrics.err" || true
   fi
+  "${modal[@]}" environment billing report main --for today \
+    --resolution h --show-resources --json \
+    > "$output_dir/modal-billing-after.json" \
+    2> "$output_dir/modal-billing-after.err" || true
   run_substrate_readiness \
     "$output_dir/post-run-substrate-readiness.json" >/dev/null 2>&1 || true
   (cd "$root" && PYTHONPATH=. python3 -m poc.native_lifecycle_control \
@@ -221,4 +254,8 @@ ATE_CLI="$ate_cli" SUBSTRATE_SOURCE_ROOT="$substrate_source" \
 cleanup
 trap - EXIT
 jq -e '.status == "passed"' "$output_dir/lifecycle-report.json" >/dev/null
+(cd "$root" && PYTHONPATH=. python3 -m poc.rca_report \
+  --root "$output_dir" --output "$output_dir/rca-report.json")
+(cd "$root" && PYTHONPATH=. python3 -m poc.evidence_bundle \
+  --source "$output_dir" --destination "$output_dir/publishable")
 printf 'Bounded live native evidence saved to %s\n' "$output_dir"

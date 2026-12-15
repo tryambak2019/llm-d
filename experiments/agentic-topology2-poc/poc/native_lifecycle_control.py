@@ -14,9 +14,10 @@ from .live_native_substrate_gate import LIVE_CONTRACT, validate_preflight_report
 
 FUNCTION_NAME = "serve_topology1_offload_24g_native"
 EXPECTED_MEMORY_MIB = 45_056
+EXPECTED_CPU_CORES = 8.0
 MAXIMUM_GPU_SECONDS = 600
 EXPECTED_FUNCTION_TIMEOUT_SECONDS = 900
-L4_USD_PER_SECOND = 0.000206
+L4_USD_PER_SECOND = 0.000222
 FUNCTION_ID_PATTERN = re.compile(r"\bfu-[A-Za-z0-9-]+\b")
 CONTAINER_ID_PATTERN = re.compile(r"\bta-[A-Za-z0-9-]+\b")
 
@@ -78,6 +79,10 @@ def validate_deployment(
         "function_identity": function_id.startswith("fu-"),
         "function_name": function_info.get("name") == FUNCTION_NAME,
         "one_l4": function_info.get("gpus") == [["L4", 1]],
+        "exact_cpu_request_and_limit": function_info.get("cpu")
+        in ([EXPECTED_CPU_CORES, EXPECTED_CPU_CORES],
+            (EXPECTED_CPU_CORES, EXPECTED_CPU_CORES),
+            EXPECTED_CPU_CORES),
         "exact_memory_limit": function_info.get("memory_mib") == EXPECTED_MEMORY_MIB,
         "function_timeout_headroom": function_info.get("timeout")
         == EXPECTED_FUNCTION_TIMEOUT_SECONDS

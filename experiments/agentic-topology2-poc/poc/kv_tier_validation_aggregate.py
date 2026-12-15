@@ -39,7 +39,10 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
     aggregate_memory_cost = sum(
         report.get("estimated_memory_cost_usd", 0) for report in reports
     )
-    aggregate_non_cpu_cost = aggregate_gpu_cost + aggregate_memory_cost
+    aggregate_cpu_cost = sum(
+        report.get("estimated_cpu_cost_usd", 0) for report in reports
+    )
+    aggregate_modal_cost = aggregate_gpu_cost + aggregate_memory_cost + aggregate_cpu_cost
     independent = len(function_ids) == len(reports) == len(set(function_ids)) and len(
         task_ids
     ) == len(reports) == len(set(task_ids))
@@ -59,7 +62,7 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
         <= config["cost"]["maximum_aggregate_gpu_seconds"],
         "aggregate-gpu-cost-cap": aggregate_gpu_cost
         <= config["cost"]["maximum_aggregate_gpu_usd"],
-        "aggregate-modal-non-cpu-cost-cap": aggregate_non_cpu_cost
+        "aggregate-modal-cost-cap": aggregate_modal_cost
         <= config["cost"]["maximum_aggregate_modal_usd"],
     }
     stop_reasons = [name for name, passed in checks.items() if not passed]
@@ -78,9 +81,10 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
         "aggregate_gpu_upper_bound_seconds": aggregate_gpu_seconds,
         "estimated_aggregate_gpu_cost_usd": aggregate_gpu_cost,
         "estimated_aggregate_memory_cost_usd": aggregate_memory_cost,
-        "estimated_aggregate_modal_cost_excluding_cpu_usd": aggregate_non_cpu_cost,
-        "aggregate_modal_cpu_cost_headroom_usd": (
-            config["cost"]["maximum_aggregate_modal_usd"] - aggregate_non_cpu_cost
+        "estimated_aggregate_cpu_cost_usd": aggregate_cpu_cost,
+        "estimated_aggregate_modal_cost_usd": aggregate_modal_cost,
+        "aggregate_modal_cost_headroom_usd": (
+            config["cost"]["maximum_aggregate_modal_usd"] - aggregate_modal_cost
         ),
         "checks": checks,
         "validation_passed": passed,
@@ -100,7 +104,7 @@ def build_aggregate(lifecycle_dirs: list[Path]) -> dict[str, Any]:
             "not p95 or p99 reliability evidence",
             "not evidence for other models, contexts, or pressure workloads",
             "successful operation under an enforced ceiling is not an observed-peak claim",
-            "the immediate Modal estimate excludes CPU billing; provider metrics and delayed billing exports are retained for final cost reconciliation",
+            "the immediate Modal estimate uses pinned requested resources; provider billing exports are retained for final reconciliation",
         ],
     }
     return report

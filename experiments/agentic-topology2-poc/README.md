@@ -136,6 +136,7 @@ report from the pinned local vLLM checkout:
 ```bash
 export VLLM_SOURCE_ROOT=/path/to/vllm
 export TOPOLOGY2_PREFLIGHT_REPORT="$PWD/artifacts/native-capability-preflight.json"
+export TOPOLOGY2_INTEGRATED_PREFLIGHT_REPORT="$PWD/artifacts/integrated-pre-gpu-report.json"
 scripts/run-native-capability-preflight.sh
 ```
 
@@ -160,6 +161,7 @@ export TOPOLOGY2_GPU_RUN_AUTHORIZED='one-live-native-lifecycle'
 PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
   --arm live-native \
   --preflight-report "$TOPOLOGY2_PREFLIGHT_REPORT" \
+  --integrated-preflight-report "$TOPOLOGY2_INTEGRATED_PREFLIGHT_REPORT" \
   --output-dir "$PWD/artifacts/live-native-bounded-$(date -u +%Y%m%d-%H%M%S)"
 ```
 
@@ -536,7 +538,7 @@ PYTHONPATH=. uvx --from 'modal==1.7.0' python -m poc.modal_proxy_run \
 
 Run lifecycle index two only after redeploying the stopped app. An invalid
 lifecycle is not replaced automatically. Every attempt counts against the
-1,200 aggregate GPU-second, $0.27 aggregate L4, and $0.40 aggregate Modal
+1,200 aggregate GPU-second, $0.27 aggregate L4, and $0.65 aggregate Modal
 ceilings. Combine two valid lifecycle reports with:
 
 ```bash
@@ -556,3 +558,39 @@ The passing runs have a permanent security-reduced publication under
 public image/model provenance, and hashes of the raw local reports while
 removing provider identities and operational correlation data. CI verifies the
 bundle with `poc.publish_kv_tier_evidence`; raw artifacts remain ignored.
+The completed schema-2 run's original pricing contract is archived beside the
+published evidence as `evidence/kv-tier-schema2/experiment-config.json`; future
+runs use the current contract and never rewrite historical cost assumptions.
+
+## Integrated pre-GPU gate
+
+`pre-gpu-gate-config.json` is the fail-closed contract for the next integrated
+Topology 2 run. It requires a passing zero-GPU capability report, a passing
+one-EPP kind report, clean source identities, the router candidate commit, all
+identity/Substrate/Thunder/delete/restart assertions, and the declared EPP and
+vLLM metric families. Generate the report locally with:
+
+```bash
+PYTHONPATH=. python3 -m poc.pre_gpu_gate \
+  --capability-report <zero-gpu-capability.json> \
+  --kind-gate-report <one-epp-kind-gate.json> \
+  --llmd-source <llm-d-checkout> \
+  --router-source <llm-d-router-checkout> \
+  --substrate-source <agent-substrate-checkout> \
+  --output <integrated-pre-gpu-report.json>
+```
+
+The live wrapper additionally requires that report through
+`--integrated-preflight-report`. The present Modal contract intentionally
+declares `integrated_topology2_cross_plane: false`, so it cannot pass this gate:
+it remains an automatic CPU-KV mechanism endpoint with embedded Topology 1 EPP.
+Changing the boolean without replacing that runtime and producing the kind
+evidence is insufficient because every independent check still has to pass.
+
+Future bounded runs pin eight physical CPU cores, an equal CPU hard limit,
+44 GiB requested and limited memory, a two-second scale-down window, Modal
+1.7.0, and the current declared L4 rate. The $0.325 lifecycle and $0.65
+aggregate ceilings include requested GPU, CPU, and memory resources. Raw logs
+and local diagnostics remain local; `poc.evidence_bundle` produces a redacted,
+checksummed `publishable/` directory and `poc.rca_report` assigns one stable RCA
+category before publication.

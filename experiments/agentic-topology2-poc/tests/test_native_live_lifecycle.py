@@ -51,6 +51,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
             "object_id": "fu-fresh",
             "name": FUNCTION_NAME,
             "gpus": [["L4", 1]],
+            "cpu": 8.0,
             "memory_mib": 45_056,
             "timeout": 900,
             "max_containers": 1,
@@ -293,7 +294,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
                 path.write_text(json.dumps(value))
             report = lifecycle_report(output)
         self.assertEqual(report["status"], "passed")
-        self.assertEqual(report["cost"]["estimated_l4_usd"], 0.02472)
+        self.assertEqual(report["cost"]["estimated_l4_usd"], 0.02664)
 
     def test_lifecycle_report_fails_without_post_run_readiness(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -360,6 +361,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         token = SimpleNamespace(token_id="local-token-id", token_secret="local-secret")
         proxy_tokens = Mock()
         proxy_tokens.create.return_value = token
+        proxy_tokens.list.side_effect = [[], []]
         workspace = SimpleNamespace(proxy_tokens=proxy_tokens)
         modal = SimpleNamespace(
             Workspace=SimpleNamespace(from_context=lambda: workspace)
@@ -367,6 +369,16 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             preflight = Path(directory) / "preflight.json"
             preflight.write_text(json.dumps(passing_preflight()))
+            integrated = Path(directory) / "integrated.json"
+            integrated.write_text(
+                json.dumps(
+                    {
+                        "stage": "integrated-topology2-pre-gpu-gate",
+                        "status": "passed",
+                        "gpu_allocated": False,
+                    }
+                )
+            )
             output = Path(directory) / "output"
             arguments = [
                 "modal_proxy_run.py",
@@ -374,6 +386,8 @@ class NativeLiveLifecycleTest(unittest.TestCase):
                 "live-native",
                 "--preflight-report",
                 str(preflight),
+                "--integrated-preflight-report",
+                str(integrated),
                 "--output-dir",
                 str(output),
             ]
@@ -389,6 +403,9 @@ class NativeLiveLifecycleTest(unittest.TestCase):
                 patch("subprocess.run") as run,
             ):
                 proxy_main()
+            audit = json.loads(
+                (output / "proxy-token-lifecycle.local.json").read_text()
+            )
         command = run.call_args.args[0]
         environment = run.call_args.kwargs["env"]
         self.assertTrue(command[-1].endswith("run-live-native-bounded.sh"))
@@ -400,6 +417,7 @@ class NativeLiveLifecycleTest(unittest.TestCase):
         )
         self.assertNotIn("TOPOLOGY2_INFERENCE_URL", environment)
         proxy_tokens.delete.assert_called_once_with("local-token-id")
+        self.assertTrue(audit["deletion_verified"])
 
 
 if __name__ == "__main__":

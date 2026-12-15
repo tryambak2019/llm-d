@@ -255,12 +255,17 @@ def sanitize_aggregate(
         "estimated_aggregate_memory_cost_usd": raw[
             "estimated_aggregate_memory_cost_usd"
         ],
-        "estimated_aggregate_modal_cost_excluding_cpu_usd": raw[
-            "estimated_aggregate_modal_cost_excluding_cpu_usd"
-        ],
-        "aggregate_modal_cpu_cost_headroom_usd": raw[
-            "aggregate_modal_cpu_cost_headroom_usd"
-        ],
+        "estimated_aggregate_cpu_cost_usd": raw.get(
+            "estimated_aggregate_cpu_cost_usd"
+        ),
+        "estimated_aggregate_modal_cost_usd": raw.get(
+            "estimated_aggregate_modal_cost_usd",
+            raw.get("estimated_aggregate_modal_cost_excluding_cpu_usd"),
+        ),
+        "aggregate_modal_cost_headroom_usd": raw.get(
+            "aggregate_modal_cost_headroom_usd",
+            raw.get("aggregate_modal_cpu_cost_headroom_usd"),
+        ),
         "checks": raw["checks"],
         "validation_passed": raw["validation_passed"],
         "stop_reasons": raw["stop_reasons"],

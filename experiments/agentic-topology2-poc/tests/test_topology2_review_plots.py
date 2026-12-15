@@ -16,7 +16,7 @@ class Topology2ReviewPlotsTest(unittest.TestCase):
             self.root / "evidence/kv-tier-schema2/lifecycle-1-report.json",
             self.root / "evidence/kv-tier-schema2/lifecycle-2-report.json",
             self.root / "evidence/kv-tier-schema2/aggregate-report.json",
-            self.root / "kv-tier-validation-config.json",
+            self.root / "evidence/kv-tier-schema2/experiment-config.json",
         )
 
     def test_review_plots_are_deterministic_and_contain_decision_values(self):

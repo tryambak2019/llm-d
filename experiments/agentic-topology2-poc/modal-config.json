@@ -2,6 +2,8 @@
   "actor_count": 5,
   "app": "llmd-agentic-topology1",
   "buffer_containers": 0,
+  "cpu_limit_cores": 8.0,
+  "cpu_request_cores": 8.0,
   "function_timeout_seconds": 900,
   "gpu": "L4",
   "inference_timeout_seconds": 180,
@@ -21,7 +23,12 @@
   "proxy_auth_required": true,
   "repetitions": 1,
   "runtime_image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-modal@sha256:077ddd9f5f8291de68332a6a5a71381e7d002e92a135ef35ab18e422d7c06f03",
-  "scaledown_window_seconds": 300,
+  "scope": {
+    "control_plane": "topology1-embedded-epp",
+    "integrated_topology2_cross_plane": false,
+    "supported_claim": "automatic-cpu-kv-mechanism-only"
+  },
+  "scaledown_window_seconds": 2,
   "startup_timeout_seconds": 600,
   "temperature": 0
 }
