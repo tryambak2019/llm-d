@@ -7,9 +7,11 @@
   "namespace": "topology2-cpu-gate",
   "router_release": "topology2-cpu-gate",
   "actor": {
-    "atespace": "llm-d-agentic-poc",
-    "name": "agent-1",
-    "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e"
+    "atespace": "llm-d-agentic-topology2",
+    "name": "topology2-agent-1",
+    "uid": "53e1cdcc-ca20-41b3-b8b0-101dc86cbc2a",
+    "template": "topology2-df8595e5a85d4965",
+    "image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-actor@sha256:df8595e5a85d49652ad0b02118de4b3fbbbddee92b8bb8522b3a79e01230df5f"
   },
   "model": "Qwen/Qwen3-1.7B",
   "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",

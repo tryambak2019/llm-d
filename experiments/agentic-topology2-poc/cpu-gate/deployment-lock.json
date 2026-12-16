@@ -5,9 +5,11 @@
   "node_platform": "linux/arm64",
   "namespace": "topology2-cpu-gate",
   "actor": {
-    "atespace": "llm-d-agentic-poc",
-    "name": "agent-1",
-    "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e"
+    "atespace": "llm-d-agentic-topology2",
+    "name": "topology2-agent-1",
+    "uid": "53e1cdcc-ca20-41b3-b8b0-101dc86cbc2a",
+    "template": "topology2-df8595e5a85d4965",
+    "image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-actor@sha256:df8595e5a85d49652ad0b02118de4b3fbbbddee92b8bb8522b3a79e01230df5f"
   },
   "images": {
     "router_epp": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",

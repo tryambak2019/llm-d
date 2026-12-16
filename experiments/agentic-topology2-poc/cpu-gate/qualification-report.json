@@ -2,11 +2,11 @@
   "schema_version": 1,
   "stage": "deployed-topology2-zero-gpu-integration",
   "status": "passed",
-  "qualified_at": "2026-12-15T20:57:32Z",
+  "qualified_at": "2026-12-16T00:00:43Z",
   "scope": "CPU-only Router-to-Substrate identity, observation, policy, and actor-control closure; GPU inference and KV movement are excluded",
   "assumptions": [
     "kind-llmd-agentic-poc is the intended local qualification cluster",
-    "the existing Substrate actor agent-1 is the intended control target",
+    "the dedicated Substrate actor llm-d-agentic-topology2/topology2-agent-1 is the intended control and tool-execution target",
     "a digest-pinned inference simulator is valid for transport and lifecycle qualification but not for GPU-performance qualification"
   ],
   "first_principles_acceptance": {
@@ -38,9 +38,11 @@
     "gpu_allocatable": 0,
     "mtls_principal": "spiffe://cluster.local/ns/topology2-cpu-gate/sa/topology2-cpu-gate-epp",
     "actor": {
-      "atespace": "llm-d-agentic-poc",
-      "name": "agent-1",
-      "uid": "70f0a7fc-9f98-4f8c-a839-322fef96ca3e",
+      "atespace": "llm-d-agentic-topology2",
+      "name": "topology2-agent-1",
+      "uid": "53e1cdcc-ca20-41b3-b8b0-101dc86cbc2a",
+      "template": "topology2-df8595e5a85d4965",
+      "image": "ghcr.io/tryambak2019/llm-d-agentic-topology2-actor@sha256:df8595e5a85d49652ad0b02118de4b3fbbbddee92b8bb8522b3a79e01230df5f",
       "final_state": "ACTOR_STATE_SUSPENDED"
     },
     "signals": [
