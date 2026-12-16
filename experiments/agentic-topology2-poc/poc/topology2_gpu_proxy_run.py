@@ -22,6 +22,9 @@ def main() -> None:
     parser.add_argument("--router-source", type=Path, required=True)
     parser.add_argument("--substrate-source", type=Path, required=True)
     args = parser.parse_args()
+    # The child runner uses the evidence directory as GOCACHE. Go requires an
+    # absolute cache path, so make the wrapper's path contract explicit.
+    args.output_dir = args.output_dir.resolve()
     root = Path(__file__).parents[1]
     config = json.loads((root / "topology2-gpu-config.json").read_text())
     if os.environ.get("TOPOLOGY2_GPU_RUN_AUTHORIZED") != AUTHORIZATION:
