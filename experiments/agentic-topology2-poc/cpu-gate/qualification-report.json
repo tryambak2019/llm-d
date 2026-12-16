@@ -2,7 +2,7 @@
   "schema_version": 1,
   "stage": "deployed-topology2-zero-gpu-integration",
   "status": "passed",
-  "qualified_at": "2026-12-16T00:00:43Z",
+  "qualified_at": "2026-12-16T00:31:55Z",
   "scope": "CPU-only Router-to-Substrate identity, observation, policy, and actor-control closure; GPU inference and KV movement are excluded",
   "assumptions": [
     "kind-llmd-agentic-poc is the intended local qualification cluster",
@@ -28,6 +28,7 @@
     "measured_wait_suspends_actor": true,
     "final_actor_state_suspended": true,
     "control_plane_errors_zero": true,
+    "actor_reconciliation_errors_zero": true,
     "router_race_tests_passed": true,
     "llmd_tests_151_passed": true,
     "source_zero_gpu_runtime_gate_passed": true,
@@ -54,9 +55,9 @@
       {"sequence": 13, "kind": "inference_pool_saturation"},
       {"sequence": 14, "kind": "turn_ended", "decision": "none", "reason": "natural"}
     ],
-    "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a",
+    "router_image": "ghcr.io/tryambak2019/llm-d-router-epp-topology2@sha256:6dff0f7c339765abd97e158830d76f92409a80d3a775120822bc1883c9a127bb",
     "substrate_image": "ghcr.io/tryambak2019/substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8",
-    "router_workflow": "https://github.com/tryambak2019/llm-d-router/actions/runs/49642337828",
+    "router_workflow": "https://github.com/tryambak2019/llm-d-router/actions/runs/49682488662",
     "substrate_workflow": "https://github.com/tryambak2019/substrate/actions/runs/49644438805"
   },
   "scores": {

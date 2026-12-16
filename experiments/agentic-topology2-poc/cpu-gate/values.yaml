@@ -14,7 +14,7 @@ router:
     image:
       registry: ghcr.io
       repository: tryambak2019/llm-d-router-epp-topology2
-      digest: sha256:1636f1c7370419fa664406c3b5ea69c821ddac3f107c90829711f2f08d22953a
+      digest: sha256:6dff0f7c339765abd97e158830d76f92409a80d3a775120822bc1883c9a127bb
       pullPolicy: IfNotPresent
     flags:
       allow-experimental-plugins: "true"

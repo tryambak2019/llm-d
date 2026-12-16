@@ -1,0 +1,6 @@
+metadata:
+  name: default
+bindings:
+  - role: viewer
+    members:
+      - user:spiffe://cluster.local/ns/topology2-cpu-gate/sa/topology2-cpu-gate-epp
