@@ -64,6 +64,7 @@ def validate_deployment(
 def validate_runtime(config: dict[str, Any], logs: list[Path]) -> dict[str, Any]:
     text = "\n".join(path.read_text(errors="replace") for path in logs if path.exists())
     records = []
+    seen_ready_lines: set[str] = set()
     for line in text.splitlines():
         start = line.find("{")
         if start < 0:
@@ -72,8 +73,15 @@ def validate_runtime(config: dict[str, Any], logs: list[Path]) -> dict[str, Any]
             value = json.loads(line[start:])
         except json.JSONDecodeError:
             continue
-        if value.get("event") == "topology2_gpu_inference_ready":
+        # The follow log and the final tail are overlapping snapshots.  Count a
+        # byte-identical provider log line once, while preserving genuinely
+        # distinct readiness events (whose timestamp/identity prefix differs).
+        if (
+            value.get("event") == "topology2_gpu_inference_ready"
+            and line not in seen_ready_lines
+        ):
             records.append(value)
+            seen_ready_lines.add(line)
     functions = sorted(set(FUNCTION_ID.findall(text)))
     containers = sorted(set(CONTAINER_ID.findall(text)))
     ready = records[-1] if records else {}

@@ -17,6 +17,7 @@ from poc.topology2_gpu_observability import build as build_observability
 from poc.topology2_gpu_lifecycle import (
     validate_cleanup,
     validate_deployment,
+    validate_runtime,
     validate_signals,
 )
 from poc.topology2_gpu_rca import build_report
@@ -143,6 +144,31 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(result["status"], "passed", result["errors"])
         function["secrets"] = ["bad"]
         self.assertIn("no_attached_secrets", validate_deployment(config, function, [], [1])["errors"])
+
+    def test_runtime_deduplicates_overlapping_log_snapshots(self):
+        config = passing_config()
+        event = {
+            "event": "topology2_gpu_inference_ready",
+            "runtime_image": config["runtime_image"],
+            "model_revision": config["model_revision"],
+            "control_plane_embedded": False,
+        }
+        prefix = "2026-12-16T00:00:00Z fu-test ta-test "
+        line = prefix + json.dumps(event)
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "follow.log"
+            second = Path(directory) / "tail.log"
+            first.write_text(line + "\n")
+            second.write_text(line + "\n")
+            report = validate_runtime(config, [first, second])
+            self.assertEqual(report["status"], "passed", report["errors"])
+
+            second.write_text(
+                "2026-12-16T00:00:01Z fu-test ta-test " + json.dumps(event) + "\n"
+            )
+            report = validate_runtime(config, [first, second])
+            self.assertEqual(report["status"], "failed")
+            self.assertIn("one_ready_event", report["errors"])
 
     def test_signals_require_real_principal_and_all_four_kinds(self):
         config = passing_config()
