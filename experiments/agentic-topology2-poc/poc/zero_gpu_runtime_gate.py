@@ -38,6 +38,11 @@ def run(router: Path, substrate: Path) -> dict[str, Any]:
         ["./pkg/common/observability/toolcalling"],
         "TestResponseDetectorFindsResponsesFunctionCall",
     )
+    topology2_responses_surface = _go_test(
+        router,
+        ["./pkg/epp/handlers"],
+        "TestTopology2ToolDetectorUsesLiveResponsesSurfaceWithoutTelemetry",
+    )
     substrate_runtime = _go_test(
         substrate,
         ["./cmd/ateapi/internal/controlapi", "./internal/topology2policy"],
@@ -45,7 +50,9 @@ def run(router: Path, substrate: Path) -> dict[str, Any]:
     )
     checks = {
         "real_cross_plane_grpc": router_runtime and substrate_runtime,
-        "router_signals_1_4": router_runtime and detector,
+        "router_signals_1_4": (
+            router_runtime and detector and topology2_responses_surface
+        ),
         "substrate_policy_actor_control": substrate_runtime,
         "actor_jwt_verified": identity,
         "forged_actor_jwt_rejected": identity,
