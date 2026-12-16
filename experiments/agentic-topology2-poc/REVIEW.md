@@ -1,11 +1,14 @@
 # Topology 2 bounded mechanism review
 
 - **Methods:** Deterministic protocol gate, real Agent Substrate gate, live
-  native Responses lifecycle, and schema-2 CPU KV retention
-- **Native live repetitions:** 1 bounded lifecycle
+  native Responses lifecycle, schema-2 CPU KV retention, deployed zero-GPU
+  cross-plane gate, and one bounded integrated L4 lifecycle
+- **Native live repetitions:** 1 earlier bounded lifecycle plus 1 integrated
+  Topology 2 GPU lifecycle
 - **KV retention repetitions:** 2 independent lifecycles with rotated replay
   order
-- **Actors per live test:** 5
+- **Actors:** 5 in the earlier mechanism study; 1 dedicated actor in the
+  integrated closing lifecycle
 - **Inference contract:** Native `function_call` and `function_call_output`
 - **Model:** Qwen/Qwen3-1.7B at a pinned revision
 - **Accelerator:** 1 NVIDIA L4 per counted live lifecycle
@@ -24,9 +27,12 @@ cross-plane contracts assessed below; it does not itself establish KV control.
 
 ![Coverage matrix for authenticated identity, transport, and the seven proposed Topology 2 signals.](evidence/review-plots/protocol-contract-coverage.svg)
 
-**Roadmap decision:** component mechanisms exist for six requirements, but no
-specified cross-plane contract is fully integrated. Identity and transport are
-the prerequisites for completing and testing the seven signals.
+**Closure decision (2026-12-16):** the required Topology 2 path is integrated
+for the bounded single-cluster scope. The router emitted all four in-scope
+signals from live observation, mutually authenticated transport delivered them
+to Agent Substrate, and Substrate policy caused real actor suspend/resume
+control. The three reverse-direction signals and session-directed KV control
+remain future protocol scope, not blockers for this closure claim.
 
 ## Bounded live path
 
@@ -44,6 +50,38 @@ live native Responses call
 **Contract decision:** the causal and recovery contracts work in the bounded
 run. The larger lifecycle-overhead component is descriptive, not a production
 latency conclusion; optimization should follow repeated integrated runs.
+
+## Integrated GPU closure
+
+The closing run used one digest-pinned NVIDIA L4 function and the pinned
+Qwen/Qwen3-1.7B revision. The live model selected `state_put`; the external
+loop validated the call, dispatched it to the dedicated real actor, observed
+one durable effect, submitted the tool result for continuation inference, and
+completed the turn.
+
+| Acceptance property | Result |
+| --- | --- |
+| Tool selection, actor dispatch, durable effect, continuation | Passed |
+| Router signals 1–4 from real observations | Passed; 7 selected signals |
+| Substrate policy to actor control | Passed; `suspend(model_wait)` and `resume(tool_call)` |
+| Production router identity and mTLS | Passed for the expected SPIFFE principal |
+| Runtime identity | One function, one container, pinned image and model revision |
+| Request bound | 2 observed / 3 maximum |
+| GPU-time bound | 161 / 240 seconds |
+| Cleanup | App stopped, bridge deleted, zero GPU containers |
+| Disposable credential cleanup | Token deletion verified |
+
+The workload lifecycle took 145.744518 seconds: 140.007233 seconds for the
+cold-start-inclusive tool-selection request, 4.413392 seconds for continuation,
+and 1.323893 seconds outside inference. These values characterize one bounded
+run and are not latency percentiles.
+
+The original runner returned nonzero after the successful workload because it
+read two byte-identical overlapping provider-log snapshots and counted their
+single readiness record twice. Commit `41f8d399` deduplicates identical log
+lines while retaining distinct readiness events. The unchanged captured logs
+then passed all six runtime-identity checks. The original failed report remains
+local for audit; it was not rewritten.
 
 ## KV retention feasibility
 
@@ -76,35 +114,49 @@ capacity targets.
 - Two independent fixed-pressure lifecycles completely retained four
   approximately 8K sessions in a 24 GiB CPU KV tier under an enforced 44 GiB
   memory ceiling.
+- A real L4 model selected and completed a state tool through the integrated
+  router, bridge, external loop, and dedicated Agent Substrate actor.
+- The router emitted `session_waits`, `inference_pool_saturation`,
+  `tool_call_started`, and `turn_ended` from the real workload.
+- The authenticated Substrate policy suspended the actor during model wait and
+  resumed it for the tool call without control or reconciliation errors.
+- Provider calls, stats, billing, GPU metrics, vLLM metrics, router metrics,
+  Kubernetes diagnostics, and cleanup evidence were collected.
 
-## Protocol completion status
+## Closure status and residual work
 
-The bounded mechanisms above do not complete the full
-[llm-d and Agent Substrate proposed protocol](https://docs.google.com/document/d/1TUw9bFomkUlwEdARbaxv9fu-i87615xoNnIx2NPdkBM/edit).
-The remaining protocol work is:
+Topology 2 is closed for the stated bounded local-plus-Modal objective: real
+cross-plane transport, router signals 1–4, Substrate-owned actor control,
+production router identity and mTLS, the deployed zero-GPU gate, and one
+bounded GPU lifecycle all passed.
 
-- derive the shared session key from an authenticated actor identity rather
-  than the experiment harness;
-- define and integrate a versioned cross-plane signal stream;
-- publish model-wait, tool-start, turn-end, and InferencePool-saturation
-  signals from the router;
-- publish actor-suspended, actor-resuming, and actor-deleted-or-crashed signals
-  from Agent Substrate;
-- add session-addressable KV demote, prefetch, and release controls; and
-- validate signal loss, timer fallback, admission control, and the remaining
-  actor/router crash and race boundaries.
+The following are explicit residuals rather than hidden closure claims:
+
+- the workload correlation digest is continuous through the inference bridge,
+  but is not carried as a field into the control-plane signal records; the
+  bounded run associates them using actor UID and the captured run window;
+- signals 5–7 from Agent Substrate toward the router are outside this closing
+  scope;
+- session-addressable KV demote, prefetch, and release controls are not claimed;
+- repeated-duration reliability, multi-EPP durability, complete loss/reorder
+  fault coverage, and production capacity/SLO qualification remain future work;
+- a policy that requires one patched harness process to exit zero would require
+  another authorized GPU run; the technical result here uses unchanged
+  artifacts revalidated after the collector-only fix.
 
 ## Out of scope
 
-- Production identity, authorization, multi-tenancy, or placement integration
 - Production reliability, capacity, throughput, or latency percentiles
 - Complete crash, reorder, concurrent recovery, deletion, or broker-loss safety
 - A claim that CPU KV retention is session-directed demotion or prefetch
-- A claim that the seven-signal Topology 2 protocol is complete
+- A claim that all seven proposed signals or directed KV controls are complete
 
-For detailed measurements and interpretation, see
-[RUN-RESULTS-20261212.md](RUN-RESULTS-20261212.md). The current capability and
-gap assessment is in [evidence/EVIDENCE-MAP.md](evidence/EVIDENCE-MAP.md).
+For the integrated closing measurements and interpretation, see
+[RUN-RESULTS-20261216.md](RUN-RESULTS-20261216.md). Earlier mechanism results
+are in [RUN-RESULTS-20261212.md](RUN-RESULTS-20261212.md), and the composition
+decision is in [RUN-RESULTS-20261214.md](RUN-RESULTS-20261214.md). The current
+capability and gap assessment is in
+[evidence/EVIDENCE-MAP.md](evidence/EVIDENCE-MAP.md).
 Machine-readable sanitized evidence is under
 [evidence/native-live-bounded/](evidence/native-live-bounded/) and
 [evidence/kv-tier-schema2/](evidence/kv-tier-schema2/).

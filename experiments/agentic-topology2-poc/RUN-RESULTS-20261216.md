@@ -1,0 +1,237 @@
+# Topology 2 integrated GPU closure results
+
+Date: 2026-12-16 UTC (run started 2026-12-15 America/Toronto)
+
+## Executive result
+
+The bounded integrated Topology 2 GPU lifecycle passed its technical
+acceptance contract. A real Qwen3 model on one NVIDIA L4 selected a state tool,
+the tool executed once on the dedicated Agent Substrate actor, the durable
+result returned to continuation inference, and the turn completed. Router
+signals 1–4 traversed the real mutually authenticated control path and caused
+Substrate-owned suspend/resume actions. Cleanup stopped the provider app and
+left zero GPU containers.
+
+The original harness process exited nonzero only because the runtime-identity
+validator counted one readiness event from two byte-identical overlapping log
+snapshots. The original report is retained locally. Commit `41f8d399` fixed the
+collector logic, added positive and negative regression cases, and revalidated
+the unchanged logs successfully. No second GPU allocation was used.
+
+## First-principles acceptance
+
+The closure decision uses observable consequences rather than component
+presence:
+
+| Requirement | Observable acceptance condition | Result |
+| --- | --- | --- |
+| Real cross-plane transport | A real router observation reaches the real Substrate API without a fixture injecting the result | Passed |
+| Signals 1–4 | Wait, saturation, tool-start, and turn-end records appear for the target actor | Passed; 7 records selected |
+| Actor policy control | A measured wait suspends and a tool start resumes the real actor | Passed |
+| Identity and mTLS | Every selected signal has the authorized workload SPIFFE principal and no control error | Passed |
+| Zero-GPU integration gate | The deployed CPU-only path passes before provider allocation | Passed at 2026-12-16T00:31:55Z |
+| GPU lifecycle | Live tool selection, durable actor effect, continuation, bounded resources, and cleanup all succeed | Passed |
+
+## Assumptions
+
+- The dedicated actor and the one-EPP local cluster are the intended bounded
+  qualification targets.
+- Actor UID plus the bounded capture window associates control-plane records
+  with this run. The workload correlation digest is not yet copied into the
+  control-plane signal payload.
+- A byte-identical provider log line, including its timestamp, function ID, and
+  container ID prefix, represents one event when it occurs in overlapping
+  follow and tail snapshots. Different prefixes remain distinct events.
+- Post-run revalidation is acceptable for a collector-only defect because the
+  workload, signal, identity source logs, image digests, and cleanup evidence
+  are unchanged. A process-level certification rule may instead require a new
+  authorized run with the patched harness.
+- One bounded lifecycle establishes functional closure, not production
+  reliability, capacity, or latency percentiles.
+
+## Source and image provenance
+
+| Component | Qualified source | Immutable runtime |
+| --- | --- | --- |
+| llm-d harness at run time | `a436fd4d6f33cd368698d03996355efcd0fab268` | Closing validator fix: `41f8d3999a5a5b27d394e24ac012766d61936e1c` |
+| llm-d-router | `cba7f4ff38ad858b13373d57bc1a6238a95936bf` | `llm-d-router-epp-topology2@sha256:6dff0f7c339765abd97e158830d76f92409a80d3a775120822bc1883c9a127bb` |
+| Agent Substrate | `56ef647b01c95e155a6e15bf8f68b27d3be9925f` | `substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8` |
+| Tool actor | Template `topology2-df8595e5a85d4965` | `llm-d-agentic-topology2-actor@sha256:df8595e5a85d49652ad0b02118de4b3fbbbddee92b8bb8522b3a79e01230df5f` |
+| Modal inference | Qwen/Qwen3-1.7B revision `70d244cc86ccca08cf5af4e1e306ecf908b1ad5e` | `llm-d-agentic-topology2-gpu-runtime@sha256:5e4b61551a0a9e5050470d39af73112fa597bdcaa0094a5e46f9452b1579ad32` |
+| Inference bridge | llm-d harness build | `llm-d-agentic-topology2-gpu-bridge@sha256:483a82e9be67bf1e790fac4a128772b0dbd9f68212c94d30c66504456ef2dd83` |
+
+The closing commit passed the GitHub
+[staged build](https://github.com/tryambak2019/llm-d/actions/runs/49685485705)
+and [GPU harness image](https://github.com/tryambak2019/llm-d/actions/runs/49685485757)
+workflows. The router image passed its
+[multi-architecture workflow](https://github.com/tryambak2019/llm-d-router/actions/runs/49682488662).
+
+## Deployment and bounds
+
+| Property | Declared | Observed |
+| --- | ---: | ---: |
+| GPU | 1 NVIDIA L4 | One L4 function |
+| Maximum containers | 1 | One function and one container identity |
+| CPU | 8 physical cores requested/limited | Deployment check passed |
+| Memory | 45,056 MiB requested/limited | Deployment check passed |
+| Scale-to-zero | Minimum 0, buffer 0 | Zero tasks before request |
+| Maximum requests | 3 | 2 bridge requests |
+| GPU watchdog | 240 seconds | 161-second conservative window |
+| Declared L4 exposure | At most $0.055 | Bound passed; provider exports retained locally |
+
+The authenticated endpoint had no attached secrets. The disposable proxy token
+was created for the run, deleted in `finally`, and independently verified
+absent afterward. Token IDs, token secrets, response text, and raw credentials
+were not written to the shareable evidence.
+
+## Workload result
+
+| Check | Result |
+| --- | --- |
+| Model produced a tool call | Passed: `state_put` |
+| Tool call validation | Passed |
+| Dedicated real actor dispatch | Passed |
+| Exactly one durable actor effect | Passed |
+| Tool result returned | Passed |
+| Continuation inference | Passed |
+| Durable history | Passed; four entries |
+| Request bound | Passed; 2/3 |
+
+The report intentionally stores SHA-256 bindings for the correlation and tool
+call identifiers rather than their raw values. It records neither model
+response text nor actor credentials.
+
+## Timing and inference metrics
+
+| Measurement | Value |
+| --- | ---: |
+| Tool-selection request, including cold start | 140.007233 s |
+| Continuation request | 4.413392 s |
+| Non-inference lifecycle time | 1.323893 s |
+| Complete workload lifecycle | 145.744518 s |
+| Bridge request elapsed, minimum | 4,394 ms |
+| Bridge request elapsed, maximum | 137,429 ms |
+| vLLM successful requests | 2 |
+| Prompt tokens | 451 |
+| Generated tokens | 166 |
+| vLLM preemptions | 0 |
+| Maximum running requests | 1 |
+| Maximum waiting requests | 1 |
+
+Ten structured vLLM metric samples covered request count, TTFT, end-to-end
+latency, queue time, prompt/generation tokens, running/waiting requests, and
+preemptions. Provider calls, stats, GPU metrics, and billing snapshots were
+also collected. Values describe this cold-start-inclusive run only.
+
+## Cross-plane signals and actor decisions
+
+All seven selected records carried the expected SPIFFE principal and no
+control-plane error.
+
+| Observed signal | Count | Material decision |
+| --- | ---: | --- |
+| `session_waits` | 2 | `suspend`, reason `model_wait`, on the qualifying wait |
+| `inference_pool_saturation` | 2 | Observation recorded; no actor action required |
+| `tool_call_started` | 1 | `resume`, reason `tool_call` |
+| `turn_ended` | 2 | `none`, reason `natural` |
+
+This proves the signal-to-policy-to-actor-control path. It does not prove
+signals 5–7 or directed KV movement. The control-plane records do not yet carry
+the inference correlation digest; association relies on actor UID and the
+bounded run window.
+
+## Runtime identity, diagnostics, and cleanup
+
+The corrected validator found exactly one distinct readiness event and verified
+the pinned runtime image, model revision, inference-only process boundary, one
+function, and one container. The bridge had one pod and zero restarts. Router
+metrics before/after, Kubernetes snapshots/events, provider logs, vLLM logs,
+and provider exports are retained locally for RCA.
+
+Cleanup passed all checks:
+
+- provider app stopped;
+- zero GPU containers remained;
+- Kubernetes bridge deployment and authentication secret were deleted;
+- the deterministic CPU inference simulator was restored; and
+- disposable proxy-token deletion was verified.
+
+## Harness false-negative audit
+
+The first runtime validator concatenated `modal.local.log` and
+`modal-tail.local.log`. Those files were byte-identical final snapshots and
+each contained the same single `topology2_gpu_inference_ready` line. Counting
+records after concatenation produced two and failed `one_ready_event`, although
+there was one timestamped function/container event.
+
+The fix deduplicates exact provider log lines before counting readiness events.
+Regression coverage proves both sides of the rule:
+
+- the same line in overlapping snapshots counts once; and
+- a second line with a different timestamp remains a second event and fails.
+
+After the fix, 23 targeted pre-GPU and GPU-harness tests passed, the unchanged
+run logs passed all six runtime-identity checks, and both closing GitHub
+workflows passed. The original `runtime-identity.json`, `run-state.json`, and
+RCA report remain unchanged locally to preserve the audit trail; the corrected
+result is stored separately as `runtime-identity.revalidated.json`.
+
+## Scores and reasons
+
+| Closure item | Score | Reason |
+| --- | ---: | --- |
+| Real cross-plane transport | 10/10 | Two real inference requests traversed the deployed bridge/router path and completed |
+| Router signals 1–4 | 9/10 | All four were observed; direct control-plane correlation propagation remains absent |
+| Substrate policy to actor control | 10/10 | Real suspend and resume decisions completed without control errors |
+| Production identity and mTLS | 10/10 | Every selected record used the authorized SPIFFE principal; spoof-only identity was rejected by the pre-GPU gate |
+| Real zero-GPU integration gate | 10/10 | Every declared CPU-only acceptance check passed immediately before deployment |
+| Pre-GPU plus GPU closure | 9.5/10 | Technical path and cleanup passed; the process-level result required offline revalidation after a collector-only defect |
+
+## Local evidence map
+
+Raw and security-reduced evidence is intentionally ignored by Git. On the
+qualification machine it is under:
+
+```text
+experiments/agentic-topology2-poc/artifacts/
+  topology2-gpu-authorized-20261215-retry13/
+    authorization-report.json
+    deployment-report.json
+    workload-report.json
+    signal-report.json
+    signals.local.jsonl
+    runtime-identity.json
+    runtime-identity.revalidated.json
+    metrics-report.json
+    diagnostics-report.json
+    cleanup-report.json
+    gpu-window.json
+    provider-collection.json
+    proxy-token-lifecycle.local.json
+    raw-manifest.json
+    rca-report.json
+    run-state.json
+    modal.local.log
+    modal-tail.local.log
+    bridge.local.log
+    topology2-gpu-loop.local.sqlite
+    publishable/
+```
+
+Use `publishable/` for the original automatically redacted bundle, while
+remembering that its runtime/RCA status preserves the pre-fix false negative.
+Use this results document plus `runtime-identity.revalidated.json` for the
+corrected interpretation. Raw logs, SQLite state, Kubernetes snapshots, and
+provider exports should remain local unless they receive a separate security
+review.
+
+## Supported and unsupported conclusions
+
+Supported: the bounded integrated Topology 2 path functioned end to end with
+real GPU inference, real router observation, authenticated cross-plane
+transport, real actor control, durable tool execution, continuation, metrics,
+and cleanup.
+
+Not supported: production latency percentiles, throughput/capacity sizing,
+multi-EPP durability, complete crash/loss/reorder safety, all seven proposed
+signals, or session-directed KV demote/prefetch/release.
