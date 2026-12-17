@@ -12,6 +12,7 @@ zero-GPU gate, and the single integrated GPU lifecycle reported in
 | Substrate policy to actor control | Verified once | One measured wait suspended the dedicated actor and tool start resumed it without control errors | Integrated validation used one actor and one EPP |
 | Router workload identity and mTLS | Verified for the bounded path | Every selected signal used the expected SPIFFE principal; spoof-only identity was rejected by the pre-GPU gate | This does not establish a production tenant/session identity root |
 | End-to-end signal correlation | Not validated | The workload digest is continuous through the inference bridge | Signal association relies on actor UID and the bounded capture window |
+| Integrated raw-evidence availability | Unavailable | The original qualification path and expected files are documented in `RUN-RESULTS-20261216.md` | As of 2026-12-17, no local or archived copy has been verified; restore the bundle before independent raw recalculation |
 | External history ownership | Verified in one live bounded lifecycle | Five live native turns record user → tool call → tool result → final assistant history | Production identity and repeated reliability evidence remain absent |
 | Durable session-to-actor mapping | Verified in harness | Actor UID, generation, session epoch, durable turn journal, and restart recovery | Mapping issuer is not production-authenticated |
 | Wrong-tenant and stale-epoch rejection | Verified | Local and real-Substrate gates reject controls without actor effects | Production identity derivation remains absent |
@@ -39,9 +40,11 @@ zero-GPU gate, and the single integrated GPU lifecycle reported in
   this is a temporary convenience copy, not the permanent record.
 
 The earlier native-live and KV reports are SHA-256-bound to raw artifacts. The
-integrated GPU raw bundle is intentionally absent from the branch checkout;
-independent artifact-level review requires separate access to the retained
-qualification bundle described in `RUN-RESULTS-20261216.md`.
+integrated GPU raw bundle was intentionally excluded from Git. As of
+2026-12-17, no local or archived copy has been verified at the original path or
+elsewhere in the accessible filesystem. Independent raw recalculation is
+blocked until that bundle is restored. `RUN-RESULTS-20261216.md` records its
+expected path and contents.
 
 Historical machine reports retain experiment-era numeric confidence fields for
 auditability. Objective acceptance uses their individual checks and status

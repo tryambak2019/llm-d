@@ -75,6 +75,7 @@ completed the turn.
 | Disposable credential cleanup | Passed | Proxy-token deletion was independently verified. |
 | End-to-end signal correlation | Not validated | Association used actor UID and the bounded capture window rather than a correlation field in each control-plane record. |
 | Real session-directed KV control | Not exercised | The deterministic protocol model exercised demote, prefetch, and release operations, and separate runs established retention/prefetch feasibility; no real session-addressed control path ran end to end. |
+| Integrated raw-evidence availability | Unavailable for independent review | As of 2026-12-17, the original run path is documented, but no local or archived copy of the raw bundle has been verified. |
 
 The workload lifecycle took 145.744518 seconds: 140.007233 seconds for the
 cold-start-inclusive tool-selection request, 4.413392 seconds for continuation,
@@ -147,7 +148,9 @@ The following residuals are outside the validated scope:
   fault coverage, and production capacity/SLO qualification remain future work;
 - a policy that requires one patched harness process to exit zero would require
   another authorized GPU run; the technical result here uses unchanged
-  artifacts revalidated after the collector-only fix.
+  artifacts revalidated after the collector-only fix; and
+- the integrated raw bundle has no verified current archive location, so its
+  measurements cannot presently be independently recalculated from raw data.
 
 ## Out of scope
 

@@ -33,6 +33,7 @@ presence:
 | GPU lifecycle | Passed after revalidation | Tool selection, one durable actor effect, continuation, bounds, and cleanup passed; a collector-only defect made the original process exit nonzero. |
 | End-to-end signal correlation | Not validated | Association relied on actor UID and the bounded capture window rather than a correlation field in each control-plane record. |
 | Real session-directed KV control | Not exercised | A deterministic protocol model exercised demote, prefetch, and release operations, and separate runs established retention/prefetch feasibility; the integrated lifecycle did not exercise a real session-addressed KV controller. |
+| Integrated raw-evidence availability | Unavailable for independent review | As of 2026-12-17, the original run path is documented, but no local or archived copy of the raw bundle has been verified. |
 
 ## Assumptions
 
@@ -180,10 +181,8 @@ result is stored separately as `runtime-identity.revalidated.json`.
 
 ## Local evidence map
 
-Raw and security-reduced evidence is intentionally ignored by Git. The branch
-checkout alone is insufficient to recalculate the integrated measurements.
-Independent artifact-level review requires separate access to the retained
-qualification bundle documented at:
+Raw and security-reduced evidence was intentionally excluded from Git. The
+original run recorded the qualification bundle at:
 
 ```text
 experiments/agentic-topology2-poc/artifacts/
@@ -211,19 +210,22 @@ experiments/agentic-topology2-poc/artifacts/
     publishable/
 ```
 
-Use `publishable/` for the original automatically redacted bundle, while
-remembering that its runtime/RCA status preserves the pre-fix false negative.
-Use this results document plus `runtime-identity.revalidated.json` for the
-corrected interpretation. Raw logs, SQLite state, Kubernetes snapshots, and
-provider exports should remain local unless they receive a separate security
-review.
+As of 2026-12-17, the directory is not present in the current worktrees, known
+local archive locations, or temporary storage, and no archival location has
+been verified. The original `publishable/` bundle and
+`runtime-identity.revalidated.json` are therefore unavailable for independent
+inspection. The bundle must be restored before the integrated measurements can
+be recalculated from raw data. If restored, raw logs, SQLite state, Kubernetes
+snapshots, and provider exports require a separate security review before
+publication.
 
 ## Supported and unsupported conclusions
 
-Supported: one bounded integrated GPU lifecycle demonstrated real inference,
-real router observation, authenticated Router-to-Substrate transport, real
-single-actor control, durable tool execution, continuation, metrics, and
-cleanup.
+Supported by the recorded run result: one bounded integrated GPU lifecycle
+demonstrated real inference, real router observation, authenticated
+Router-to-Substrate transport, real single-actor control, durable tool
+execution, continuation, metrics, and cleanup. The absent raw bundle prevents
+independent recalculation of those integrated measurements.
 
 Not supported: production latency percentiles, throughput/capacity sizing,
 multi-EPP durability, complete crash/loss/reorder safety, all seven proposed
