@@ -14,8 +14,8 @@
 - **Inference contract:** Native `function_call` and `function_call_output`
 - **Model:** Qwen/Qwen3-1.7B at a pinned revision
 - **Accelerator:** 1 NVIDIA L4 per counted live lifecycle
-- **Publication:** Security-reduced reports with SHA-256 bindings to retained
-  local evidence
+- **Publication:** Security-reduced reports containing SHA-256 bindings recorded
+  at run time; current raw-evidence availability is stated per lifecycle below
 
 ## Topology 1 baseline carried forward
 
