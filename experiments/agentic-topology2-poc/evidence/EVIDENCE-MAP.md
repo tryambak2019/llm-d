@@ -34,7 +34,7 @@ The full raw Modal logs, provider exports, one-second time series, and exact
 operational identities remain local and ignored. Their SHA-256 hashes bind the
 published reports to those retained originals.
 
-## Closed live mechanism edge
+## Validated live mechanism edge
 
 ```text
 live pinned-model native Responses call
@@ -46,5 +46,5 @@ live pinned-model native Responses call
 ```
 
 The deterministic, synthetic native-protocol, and one bounded live form of this
-edge are closed. The result does not establish production identity, complete
+edge are validated. The result does not establish production identity, complete
 fault coverage, repeated reliability, capacity, or latency percentiles.

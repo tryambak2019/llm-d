@@ -1,4 +1,4 @@
-# Topology 2 integrated GPU closure results
+# Topology 2 bounded mechanism validation results
 
 Date: 2026-12-16 UTC (run started 2026-12-15 America/Toronto)
 
@@ -20,7 +20,7 @@ the unchanged logs successfully. No second GPU allocation was used.
 
 ## First-principles acceptance
 
-The closure decision uses observable consequences rather than component
+The validation decision uses observable consequences rather than component
 presence:
 
 | Requirement | Observable acceptance condition | Result |
@@ -46,21 +46,21 @@ presence:
   workload, signal, identity source logs, image digests, and cleanup evidence
   are unchanged. A process-level certification rule may instead require a new
   authorized run with the patched harness.
-- One bounded lifecycle establishes functional closure, not production
-  reliability, capacity, or latency percentiles.
+- One bounded lifecycle validates the mechanism for the stated scope, not
+  production reliability, capacity, or latency percentiles.
 
 ## Source and image provenance
 
 | Component | Qualified source | Immutable runtime |
 | --- | --- | --- |
-| llm-d harness at run time | `a436fd4d6f33cd368698d03996355efcd0fab268` | Closing validator fix: `41f8d3999a5a5b27d394e24ac012766d61936e1c` |
+| llm-d harness at run time | `a436fd4d6f33cd368698d03996355efcd0fab268` | Validator fix: `41f8d3999a5a5b27d394e24ac012766d61936e1c` |
 | llm-d-router | `cba7f4ff38ad858b13373d57bc1a6238a95936bf` | `llm-d-router-epp-topology2@sha256:6dff0f7c339765abd97e158830d76f92409a80d3a775120822bc1883c9a127bb` |
 | Agent Substrate | `56ef647b01c95e155a6e15bf8f68b27d3be9925f` | `substrate-topology2/ateapi@sha256:22ba58cbd72953fe932ac4ce6a7a1d20bc3f1fc9637ef22963db5d4447b5bbe8` |
 | Tool actor | Template `topology2-df8595e5a85d4965` | `llm-d-agentic-topology2-actor@sha256:df8595e5a85d49652ad0b02118de4b3fbbbddee92b8bb8522b3a79e01230df5f` |
 | Modal inference | Qwen/Qwen3-1.7B revision `70d244cc86ccca08cf5af4e1e306ecf908b1ad5e` | `llm-d-agentic-topology2-gpu-runtime@sha256:5e4b61551a0a9e5050470d39af73112fa597bdcaa0094a5e46f9452b1579ad32` |
 | Inference bridge | llm-d harness build | `llm-d-agentic-topology2-gpu-bridge@sha256:483a82e9be67bf1e790fac4a128772b0dbd9f68212c94d30c66504456ef2dd83` |
 
-The closing commit passed the GitHub
+The validator-fix commit passed the GitHub
 [staged build](https://github.com/tryambak2019/llm-d/actions/runs/49685485705)
 and [GPU harness image](https://github.com/tryambak2019/llm-d/actions/runs/49685485757)
 workflows. The router image passed its
@@ -171,12 +171,12 @@ Regression coverage proves both sides of the rule:
 - a second line with a different timestamp remains a second event and fails.
 
 After the fix, 23 targeted pre-GPU and GPU-harness tests passed, the unchanged
-run logs passed all six runtime-identity checks, and both closing GitHub
+run logs passed all six runtime-identity checks, and both post-fix GitHub
 workflows passed. The original `runtime-identity.json`, `run-state.json`, and
 RCA report remain unchanged locally to preserve the audit trail; the corrected
 result is stored separately as `runtime-identity.revalidated.json`.
 
-## Closure assessment against acceptance criteria
+## Validation assessment against acceptance criteria
 
 | Acceptance criterion | Status | Evidence and limitation |
 | --- | --- | --- |
@@ -185,7 +185,7 @@ result is stored separately as `runtime-identity.revalidated.json`.
 | Substrate policy to actor control | Passed | Real suspend and resume decisions completed without control errors. |
 | Production identity and mTLS | Passed | Every selected record used the authorized SPIFFE principal. The pre-GPU gate rejected spoof-only identity. |
 | Real zero-GPU integration gate | Passed | Every declared CPU-only acceptance check passed immediately before deployment. |
-| Pre-GPU and GPU closure | Passed with qualification | The technical path and cleanup passed. A collector-only defect required offline revalidation, so the original harness process did not exit successfully. |
+| Pre-GPU and GPU lifecycle | Passed with qualification | The technical path and cleanup passed. A collector-only defect required offline revalidation, so the original harness process did not exit successfully. |
 
 ## Local evidence map
 

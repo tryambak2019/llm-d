@@ -229,9 +229,9 @@ or provider p99 for a measured maximum.
 ## Explicit memory-contract revision
 
 After reviewing whether a measured peak is necessary for the bounded retention
-claim versus complete Topology 2 closure, the memory acceptance contract was
-explicitly revised. Contract schema 2 requests and hard-limits the closure
-Function to exactly 45,056 MiB (44 GiB). A counted lifecycle must attest that
+claim or for validation of the broader Topology 2 design, the memory acceptance
+contract was explicitly revised. Contract schema 2 requests and hard-limits
+the closure Function to exactly 45,056 MiB (44 GiB). A counted lifecycle must attest that
 limit before pressure and then complete all 29 requests in one container task,
 with clean App stop, no watchdog, zero request errors, zero vLLM allocation
 failures, and no OOM termination.
@@ -453,8 +453,9 @@ predeclared **9/10 confidence**:
 > complete workload executed under an enforced 44 GiB memory ceiling.
 
 This does not establish production sessions per chip, p95/p99 reliability,
-other models or context lengths, safety beyond the fixed pressure workload, an
-observed cgroup peak, or complete closure of the broader Topology 2 product.
+other models or context lengths, safety beyond the fixed pressure workload, or
+an observed cgroup peak, and it does not validate the broader Topology 2
+product.
 
 ## Permanent sanitized evidence
 

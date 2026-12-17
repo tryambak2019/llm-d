@@ -282,5 +282,5 @@ identify one. Session-directed KV placement is an independent proposal because
 it changes cache control rather than tool-call correctness.
 
 This decomposition prevents the successful harness result from being used to
-claim native upstream orchestration, production reliability, or complete
-Topology 2 closure.
+claim native upstream orchestration, production reliability, or validation of
+the broader Topology 2 design.

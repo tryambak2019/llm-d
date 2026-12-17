@@ -8,7 +8,7 @@
 - **KV retention repetitions:** 2 independent lifecycles with rotated replay
   order
 - **Actors:** 5 in the earlier mechanism study; 1 dedicated actor in the
-  integrated closing lifecycle
+  integrated validation lifecycle
 - **Inference contract:** Native `function_call` and `function_call_output`
 - **Model:** Qwen/Qwen3-1.7B at a pinned revision
 - **Accelerator:** 1 NVIDIA L4 per counted live lifecycle
@@ -27,12 +27,12 @@ cross-plane contracts assessed below; it does not itself establish KV control.
 
 ![Coverage matrix for authenticated identity, transport, and the seven proposed Topology 2 signals.](evidence/review-plots/protocol-contract-coverage.svg)
 
-**Closure decision (2026-12-16):** the required Topology 2 path is integrated
+**Validation decision (2026-12-16):** the required Topology 2 path is validated
 for the bounded single-cluster scope. The router emitted all four in-scope
 signals from live observation, mutually authenticated transport delivered them
 to Agent Substrate, and Substrate policy caused real actor suspend/resume
 control. The three reverse-direction signals and session-directed KV control
-remain future protocol scope, not blockers for this closure claim.
+remain future protocol scope, outside this bounded validation.
 
 ## Bounded live path
 
@@ -51,9 +51,9 @@ live native Responses call
 run. The larger lifecycle-overhead component is descriptive, not a production
 latency conclusion; optimization should follow repeated integrated runs.
 
-## Integrated GPU closure
+## Integrated GPU validation
 
-The closing run used one digest-pinned NVIDIA L4 function and the pinned
+The validation run used one digest-pinned NVIDIA L4 function and the pinned
 Qwen/Qwen3-1.7B revision. The live model selected `state_put`; the external
 loop validated the call, dispatched it to the dedicated real actor, observed
 one durable effect, submitted the tool result for continuation inference, and
@@ -123,19 +123,19 @@ capacity targets.
 - Provider calls, stats, billing, GPU metrics, vLLM metrics, router metrics,
   Kubernetes diagnostics, and cleanup evidence were collected.
 
-## Closure status and residual work
+## Validation status and residual work
 
-Topology 2 is closed for the stated bounded local-plus-Modal objective: real
-cross-plane transport, router signals 1–4, Substrate-owned actor control,
-production router identity and mTLS, the deployed zero-GPU gate, and one
-bounded GPU lifecycle all passed.
+The Topology 2 mechanism is validated for the stated bounded local-plus-Modal
+scope. Real cross-plane transport, router signals 1–4, Substrate-owned actor
+control, production router identity and mTLS, the deployed zero-GPU gate, and
+one bounded GPU lifecycle satisfied their declared acceptance criteria.
 
-The following are explicit residuals rather than hidden closure claims:
+The following residuals are outside the validated scope:
 
 - the workload correlation digest is continuous through the inference bridge,
   but is not carried as a field into the control-plane signal records; the
   bounded run associates them using actor UID and the captured run window;
-- signals 5–7 from Agent Substrate toward the router are outside this closing
+- signals 5–7 from Agent Substrate toward the router are outside this validation
   scope;
 - session-addressable KV demote, prefetch, and release controls are not claimed;
 - repeated-duration reliability, multi-EPP durability, complete loss/reorder
@@ -151,7 +151,7 @@ The following are explicit residuals rather than hidden closure claims:
 - A claim that CPU KV retention is session-directed demotion or prefetch
 - A claim that all seven proposed signals or directed KV controls are complete
 
-For the integrated closing measurements and interpretation, see
+For the integrated validation measurements and interpretation, see
 [RUN-RESULTS-20261216.md](RUN-RESULTS-20261216.md). Earlier mechanism results
 are in [RUN-RESULTS-20261212.md](RUN-RESULTS-20261212.md), and the composition
 decision is in [RUN-RESULTS-20261214.md](RUN-RESULTS-20261214.md). The current
