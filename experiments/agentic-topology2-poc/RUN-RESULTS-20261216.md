@@ -176,16 +176,16 @@ workflows passed. The original `runtime-identity.json`, `run-state.json`, and
 RCA report remain unchanged locally to preserve the audit trail; the corrected
 result is stored separately as `runtime-identity.revalidated.json`.
 
-## Scores and reasons
+## Closure assessment against acceptance criteria
 
-| Closure item | Score | Reason |
-| --- | ---: | --- |
-| Real cross-plane transport | 10/10 | Two real inference requests traversed the deployed bridge/router path and completed |
-| Router signals 1–4 | 9/10 | All four were observed; direct control-plane correlation propagation remains absent |
-| Substrate policy to actor control | 10/10 | Real suspend and resume decisions completed without control errors |
-| Production identity and mTLS | 10/10 | Every selected record used the authorized SPIFFE principal; spoof-only identity was rejected by the pre-GPU gate |
-| Real zero-GPU integration gate | 10/10 | Every declared CPU-only acceptance check passed immediately before deployment |
-| Pre-GPU plus GPU closure | 9.5/10 | Technical path and cleanup passed; the process-level result required offline revalidation after a collector-only defect |
+| Acceptance criterion | Status | Evidence and limitation |
+| --- | --- | --- |
+| Real cross-plane transport | Passed | Two real inference requests traversed the deployed bridge/router path and completed. |
+| Router signals 1–4 | Passed with limitation | All four signals were observed. Direct propagation of the correlation identifier into control-plane records remains absent. |
+| Substrate policy to actor control | Passed | Real suspend and resume decisions completed without control errors. |
+| Production identity and mTLS | Passed | Every selected record used the authorized SPIFFE principal. The pre-GPU gate rejected spoof-only identity. |
+| Real zero-GPU integration gate | Passed | Every declared CPU-only acceptance check passed immediately before deployment. |
+| Pre-GPU and GPU closure | Passed with qualification | The technical path and cleanup passed. A collector-only defect required offline revalidation, so the original harness process did not exit successfully. |
 
 ## Local evidence map
 
