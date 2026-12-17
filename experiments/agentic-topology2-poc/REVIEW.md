@@ -85,9 +85,11 @@ run and are not latency percentiles.
 The original runner returned nonzero after the successful workload because it
 read two byte-identical overlapping provider-log snapshots and counted their
 single readiness record twice. Commit `41f8d399` deduplicates identical log
-lines while retaining distinct readiness events. The unchanged captured logs
-then passed all six runtime-identity checks. The original failed report remains
-local for audit; it was not rewritten.
+lines while retaining distinct readiness events. The recorded results state
+that the unchanged captured logs passed all six runtime-identity checks during
+offline revalidation at the time. The original failed report was preserved
+without rewrite at run time, but as of 2026-12-17 no current copy has been
+verified.
 
 ## KV retention feasibility
 

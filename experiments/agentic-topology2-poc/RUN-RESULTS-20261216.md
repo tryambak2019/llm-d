@@ -14,9 +14,11 @@ left zero GPU containers.
 
 The original harness process exited nonzero only because the runtime-identity
 validator counted one readiness event from two byte-identical overlapping log
-snapshots. The original report is retained locally. Commit `41f8d399` fixed the
-collector logic, added positive and negative regression cases, and revalidated
-the unchanged logs successfully. No second GPU allocation was used.
+snapshots. The original report was preserved at run time, but as of 2026-12-17
+no current copy has been verified. Commit `41f8d399` fixed the collector logic
+and added positive and negative regression cases. The recorded results state
+that the unchanged logs passed offline revalidation at the time. No second GPU
+allocation was used.
 
 ## First-principles acceptance
 
@@ -80,7 +82,7 @@ workflows. The router image passed its
 | Scale-to-zero | Minimum 0, buffer 0 | Zero tasks before request |
 | Maximum requests | 3 | 2 bridge requests |
 | GPU watchdog | 240 seconds | 161-second conservative window |
-| Declared L4 exposure | At most $0.055 | Bound passed; provider exports retained locally |
+| Declared L4 exposure | At most $0.055 | Bound passed; provider exports were collected at run time |
 
 The authenticated endpoint had no attached secrets. The disposable proxy token
 was created for the run, deleted in `finally`, and independently verified
@@ -147,9 +149,10 @@ bounded run window.
 
 The corrected validator found exactly one distinct readiness event and verified
 the pinned runtime image, model revision, inference-only process boundary, one
-function, and one container. The bridge had one pod and zero restarts. Router
-metrics before/after, Kubernetes snapshots/events, provider logs, vLLM logs,
-and provider exports are retained locally for RCA.
+function, and one container. The bridge had one pod and zero restarts. The
+recorded results state that router metrics, Kubernetes snapshots and events,
+provider logs, vLLM logs, and provider exports were collected for RCA at run
+time. No current copy of the integrated raw bundle has been verified.
 
 Cleanup passed all checks:
 
@@ -173,11 +176,14 @@ Regression coverage proves both sides of the rule:
 - the same line in overlapping snapshots counts once; and
 - a second line with a different timestamp remains a second event and fails.
 
-After the fix, 23 targeted pre-GPU and GPU-harness tests passed, the unchanged
-run logs passed all six runtime-identity checks, and both post-fix GitHub
-workflows passed. The original `runtime-identity.json`, `run-state.json`, and
-RCA report remain unchanged locally to preserve the audit trail; the corrected
-result is stored separately as `runtime-identity.revalidated.json`.
+The recorded results state that after the fix, 23 targeted pre-GPU and
+GPU-harness tests passed, the unchanged run logs passed all six
+runtime-identity checks during offline revalidation, and both post-fix GitHub
+workflows passed. At run time, the original `runtime-identity.json`,
+`run-state.json`, and RCA report were preserved without rewrite, and the
+corrected result was written separately as
+`runtime-identity.revalidated.json`. As of 2026-12-17, no current copy of these
+integrated artifacts has been verified.
 
 ## Local evidence map
 
