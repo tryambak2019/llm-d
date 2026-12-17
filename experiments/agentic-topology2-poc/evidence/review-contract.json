@@ -12,35 +12,35 @@
       "id": "transport",
       "name": "Versioned cross-plane signal stream",
       "owner": "Router + Substrate",
-      "status": "missing"
+      "status": "verified"
     },
     {
       "effect": "Suspend actor on long wait",
       "id": "signal-1",
       "name": "Model wait with estimate",
       "owner": "Router",
-      "status": "partial"
+      "status": "verified"
     },
     {
       "effect": "Resume actor before dispatch",
       "id": "signal-2",
       "name": "Tool call started",
       "owner": "Router",
-      "status": "partial"
+      "status": "verified"
     },
     {
       "effect": "Keep actor or mark idle",
       "id": "signal-3",
       "name": "Turn ended with reason",
       "owner": "Router",
-      "status": "partial"
+      "status": "verified"
     },
     {
       "effect": "Hold resumes; size warm buffer",
       "id": "signal-4",
       "name": "InferencePool saturation",
       "owner": "Router",
-      "status": "missing"
+      "status": "verified"
     },
     {
       "effect": "Archive session; demote KV",

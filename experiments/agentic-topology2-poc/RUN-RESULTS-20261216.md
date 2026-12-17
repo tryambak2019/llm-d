@@ -1,4 +1,4 @@
-# Topology 2 bounded mechanism validation results
+# Topology 2 bounded integrated actor-control validation results
 
 Date: 2026-12-16 UTC (run started 2026-12-15 America/Toronto)
 
@@ -23,14 +23,16 @@ the unchanged logs successfully. No second GPU allocation was used.
 The validation decision uses observable consequences rather than component
 presence:
 
-| Requirement | Observable acceptance condition | Result |
+| Requirement | Status | Evidence or limitation |
 | --- | --- | --- |
-| Real cross-plane transport | A real router observation reaches the real Substrate API without a fixture injecting the result | Passed |
-| Signals 1–4 | Wait, saturation, tool-start, and turn-end records appear for the target actor | Passed; 7 records selected |
-| Actor policy control | A measured wait suspends and a tool start resumes the real actor | Passed |
-| Identity and mTLS | Every selected signal has the authorized workload SPIFFE principal and no control error | Passed |
-| Zero-GPU integration gate | The deployed CPU-only path passes before provider allocation | Passed at 2026-12-16T00:31:55Z |
-| GPU lifecycle | Live tool selection, durable actor effect, continuation, bounded resources, and cleanup all succeed | Passed |
+| Real cross-plane transport | Passed | Two real inference requests traversed the deployed bridge/router path and reached the real Substrate API. |
+| Signals 1–4 | Passed with limitation | Seven records covered wait, saturation, tool-start, and turn-end; the control-plane records lacked the workload correlation digest. |
+| Actor policy control | Passed | A measured wait suspended the actor and tool start resumed it. |
+| Router workload identity and mTLS | Passed | Every selected signal used the authorized SPIFFE principal and had no control error; the pre-GPU gate rejected spoof-only identity. |
+| Zero-GPU integration gate | Passed | Every declared CPU-only acceptance check passed immediately before provider allocation. |
+| GPU lifecycle | Passed after revalidation | Tool selection, one durable actor effect, continuation, bounds, and cleanup passed; a collector-only defect made the original process exit nonzero. |
+| End-to-end signal correlation | Not validated | Association relied on actor UID and the bounded capture window rather than a correlation field in each control-plane record. |
+| Real session-directed KV control | Not exercised | A deterministic protocol model exercised demote, prefetch, and release operations, and separate runs established retention/prefetch feasibility; the integrated lifecycle did not exercise a real session-addressed KV controller. |
 
 ## Assumptions
 
@@ -86,16 +88,16 @@ were not written to the shareable evidence.
 
 ## Workload result
 
-| Check | Result |
-| --- | --- |
-| Model produced a tool call | Passed: `state_put` |
-| Tool call validation | Passed |
-| Dedicated real actor dispatch | Passed |
-| Exactly one durable actor effect | Passed |
-| Tool result returned | Passed |
-| Continuation inference | Passed |
-| Durable history | Passed; four entries |
-| Request bound | Passed; 2/3 |
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Model produced a tool call | Passed | `state_put` selected. |
+| Tool call validation | Passed | The selected call satisfied the strict tool schema. |
+| Dedicated real actor dispatch | Passed | The call targeted the configured actor UID. |
+| Exactly one durable actor effect | Passed | One state mutation was recorded. |
+| Tool result returned | Passed | The durable actor result returned to the external loop. |
+| Continuation inference | Passed | The result was submitted and the turn completed. |
+| Durable history | Passed | Four entries were retained. |
+| Request bound | Passed | 2 requests observed; maximum 3. |
 
 The report intentionally stores SHA-256 bindings for the correlation and tool
 call identifiers rather than their raw values. It records neither model
@@ -176,21 +178,12 @@ workflows passed. The original `runtime-identity.json`, `run-state.json`, and
 RCA report remain unchanged locally to preserve the audit trail; the corrected
 result is stored separately as `runtime-identity.revalidated.json`.
 
-## Validation assessment against acceptance criteria
-
-| Acceptance criterion | Status | Evidence and limitation |
-| --- | --- | --- |
-| Real cross-plane transport | Passed | Two real inference requests traversed the deployed bridge/router path and completed. |
-| Router signals 1–4 | Passed with limitation | All four signals were observed. Direct propagation of the correlation identifier into control-plane records remains absent. |
-| Substrate policy to actor control | Passed | Real suspend and resume decisions completed without control errors. |
-| Production identity and mTLS | Passed | Every selected record used the authorized SPIFFE principal. The pre-GPU gate rejected spoof-only identity. |
-| Real zero-GPU integration gate | Passed | Every declared CPU-only acceptance check passed immediately before deployment. |
-| Pre-GPU and GPU lifecycle | Passed with qualification | The technical path and cleanup passed. A collector-only defect required offline revalidation, so the original harness process did not exit successfully. |
-
 ## Local evidence map
 
-Raw and security-reduced evidence is intentionally ignored by Git. On the
-qualification machine it is under:
+Raw and security-reduced evidence is intentionally ignored by Git. The branch
+checkout alone is insufficient to recalculate the integrated measurements.
+Independent artifact-level review requires separate access to the retained
+qualification bundle documented at:
 
 ```text
 experiments/agentic-topology2-poc/artifacts/
@@ -227,10 +220,10 @@ review.
 
 ## Supported and unsupported conclusions
 
-Supported: the bounded integrated Topology 2 path functioned end to end with
-real GPU inference, real router observation, authenticated cross-plane
-transport, real actor control, durable tool execution, continuation, metrics,
-and cleanup.
+Supported: one bounded integrated GPU lifecycle demonstrated real inference,
+real router observation, authenticated Router-to-Substrate transport, real
+single-actor control, durable tool execution, continuation, metrics, and
+cleanup.
 
 Not supported: production latency percentiles, throughput/capacity sizing,
 multi-EPP durability, complete crash/loss/reorder safety, all seven proposed

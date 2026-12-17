@@ -3,12 +3,14 @@
 - **Methods:** Deterministic protocol gate, real Agent Substrate gate, live
   native Responses lifecycle, schema-2 CPU KV retention, deployed zero-GPU
   cross-plane gate, and one bounded integrated L4 lifecycle
-- **Native live repetitions:** 1 earlier bounded lifecycle plus 1 integrated
-  Topology 2 GPU lifecycle
+- **Successful live validation lifecycles:** 2 total: one earlier five-actor
+  mechanism lifecycle and one integrated single-actor lifecycle
+- **Integrated validation boundary:** 1 run, 1 dedicated actor, 1 EPP, and 1
+  NVIDIA L4 allocation
+- **Earlier live attempt history:** 3 excluded failed attempts preceded the
+  successful five-actor mechanism lifecycle
 - **KV retention repetitions:** 2 independent lifecycles with rotated replay
   order
-- **Actors:** 5 in the earlier mechanism study; 1 dedicated actor in the
-  integrated validation lifecycle
 - **Inference contract:** Native `function_call` and `function_call_output`
 - **Model:** Qwen/Qwen3-1.7B at a pinned revision
 - **Accelerator:** 1 NVIDIA L4 per counted live lifecycle
@@ -27,12 +29,13 @@ cross-plane contracts assessed below; it does not itself establish KV control.
 
 ![Coverage matrix for authenticated identity, transport, and the seven proposed Topology 2 signals.](evidence/review-plots/protocol-contract-coverage.svg)
 
-**Validation decision (2026-12-16):** the required Topology 2 path is validated
-for the bounded single-cluster scope. The router emitted all four in-scope
-signals from live observation, mutually authenticated transport delivered them
-to Agent Substrate, and Substrate policy caused real actor suspend/resume
-control. The three reverse-direction signals and session-directed KV control
-remain future protocol scope, outside this bounded validation.
+**Validation decision (2026-12-16):** one bounded integrated
+Router-to-Substrate actor-control lifecycle satisfied its declared functional
+acceptance criteria. The router emitted all four in-scope signals from live
+observation, mutually authenticated transport delivered them to Agent
+Substrate, and Substrate policy caused real actor suspend/resume control. The
+three reverse-direction signals and real session-directed KV control remain
+outside this bounded validation.
 
 ## Bounded live path
 
@@ -59,17 +62,19 @@ loop validated the call, dispatched it to the dedicated real actor, observed
 one durable effect, submitted the tool result for continuation inference, and
 completed the turn.
 
-| Acceptance property | Result |
-| --- | --- |
-| Tool selection, actor dispatch, durable effect, continuation | Passed |
-| Router signals 1–4 from real observations | Passed; 7 selected signals |
-| Substrate policy to actor control | Passed; `suspend(model_wait)` and `resume(tool_call)` |
-| Production router identity and mTLS | Passed for the expected SPIFFE principal |
-| Runtime identity | One function, one container, pinned image and model revision |
-| Request bound | 2 observed / 3 maximum |
-| GPU-time bound | 161 / 240 seconds |
-| Cleanup | App stopped, bridge deleted, zero GPU containers |
-| Disposable credential cleanup | Token deletion verified |
+| Acceptance property | Status | Evidence or limitation |
+| --- | --- | --- |
+| Tool selection, actor dispatch, durable effect, continuation | Passed | `state_put` executed once on the dedicated actor and the result reached continuation inference. |
+| Router signals 1–4 from real observations | Passed with limitation | Seven records covered all four signals; control-plane records lacked the workload correlation digest. |
+| Substrate policy to actor control | Passed | `suspend(model_wait)` and `resume(tool_call)` completed without control errors. |
+| Router workload identity and mTLS | Passed | Every selected signal used the expected SPIFFE principal; the pre-GPU gate rejected spoof-only identity. |
+| Runtime identity | Passed after revalidation | One function and one container used the pinned image and model revision; the original collector double-counted one readiness event. |
+| Request bound | Passed | 2 requests observed; maximum 3. |
+| GPU-time bound | Passed | 161-second conservative window; maximum 240 seconds. |
+| Cleanup | Passed | The app stopped, the bridge was deleted, and zero GPU containers remained. |
+| Disposable credential cleanup | Passed | Proxy-token deletion was independently verified. |
+| End-to-end signal correlation | Not validated | Association used actor UID and the bounded capture window rather than a correlation field in each control-plane record. |
+| Real session-directed KV control | Not exercised | The deterministic protocol model exercised demote, prefetch, and release operations, and separate runs established retention/prefetch feasibility; no real session-addressed control path ran end to end. |
 
 The workload lifecycle took 145.744518 seconds: 140.007233 seconds for the
 cold-start-inclusive tool-selection request, 4.413392 seconds for continuation,
@@ -125,10 +130,9 @@ capacity targets.
 
 ## Validation status and residual work
 
-The Topology 2 mechanism is validated for the stated bounded local-plus-Modal
-scope. Real cross-plane transport, router signals 1–4, Substrate-owned actor
-control, production router identity and mTLS, the deployed zero-GPU gate, and
-one bounded GPU lifecycle satisfied their declared acceptance criteria.
+One bounded integrated Router-to-Substrate actor-control lifecycle, using one
+dedicated actor, satisfied its declared functional acceptance criteria. The
+result does not validate the complete Topology 2 design.
 
 The following residuals are outside the validated scope:
 
@@ -137,7 +141,8 @@ The following residuals are outside the validated scope:
   bounded run associates them using actor UID and the captured run window;
 - signals 5–7 from Agent Substrate toward the router are outside this validation
   scope;
-- session-addressable KV demote, prefetch, and release controls are not claimed;
+- the deterministic protocol model and separate CPU-offload studies do not
+  establish a real session-addressed KV demote, prefetch, or release path;
 - repeated-duration reliability, multi-EPP durability, complete loss/reorder
   fault coverage, and production capacity/SLO qualification remain future work;
 - a policy that requires one patched harness process to exit zero would require

@@ -23,7 +23,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 \
   --kv-lifecycle-1 evidence/kv-tier-schema2/lifecycle-1-report.json \
   --kv-lifecycle-2 evidence/kv-tier-schema2/lifecycle-2-report.json \
   --kv-aggregate evidence/kv-tier-schema2/aggregate-report.json \
-  --kv-config kv-tier-validation-config.json \
+  --kv-config evidence/kv-tier-schema2/experiment-config.json \
   --output-dir evidence/review-plots
 ```
 

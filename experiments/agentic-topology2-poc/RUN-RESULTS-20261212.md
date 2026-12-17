@@ -28,10 +28,10 @@ Gate elapsed: 0.041575 seconds
 | Wrong tenant is rejected | pass |
 | Stale session epoch is rejected | pass |
 
-The Stage A claim is that the harness can transform one typed model-shaped tool
-call into one validated durable local-actor effect and feed the durable result
-into continuation inference. Confidence remains **9/10** for that bounded
-claim. Stage A alone does not establish Agent Substrate lifecycle behavior.
+The Stage A checks passed: the harness transformed one typed model-shaped tool
+call into one validated durable local-actor effect and fed the durable result
+into continuation inference. Stage A alone does not establish Agent Substrate
+lifecycle behavior.
 
 ## Real Agent Substrate causal result
 
@@ -73,12 +73,11 @@ rather than a raw socket error. The external loop now retries only explicit
 gateway failures 502, 503, and 504 with the same causal identity. Both the
 invalid attempt and passing reruns returned all actors to suspended state.
 
-Confidence is **9/10** for local deterministic P0 mechanism closure: a typed
-call caused the correct real actor lifecycle, one durable effect, result-bound
-continuation, lost-reply replay, and restart recovery. One point is withheld
-because inference remains scripted rather than a live structured llm-d model
-response, and the fault matrix covers one external-loop crash boundary rather
-than all actor/orchestrator races.
+The local deterministic P0 mechanism checks passed: a typed call caused the
+correct real actor lifecycle, one durable effect, result-bound continuation,
+lost-reply replay, and restart recovery. Inference remained scripted rather
+than using a live structured llm-d model response, and the fault matrix covers
+one external-loop crash boundary rather than all actor/orchestrator races.
 
 ## Native Responses protocol through real Agent Substrate
 
@@ -112,10 +111,10 @@ continuations. The adapter rejects malformed JSON arguments, unsupported tool
 shapes, and responses that mix a tool call with final text. The full suite has
 60 passing tests.
 
-Confidence is **9/10** that the external loop is compatible with the native
-Responses tool-call wire contract and can drive the proven real-actor path.
-One point is withheld because a fixture deterministically selects the tool;
-model/template behavior on the pinned Qwen3 runtime remains unmeasured.
+The external-loop checks passed for the native Responses tool-call wire
+contract and the proven real-actor path. A fixture deterministically selected
+the tool, so model/template behavior on the pinned Qwen3 runtime remained
+unmeasured in this stage.
 
 ## Evidence retention
 
@@ -444,8 +443,7 @@ cost/time cap. The conservative totals are 535 L4 seconds, $0.110210 of L4,
 $0.052259 of memory, and $0.162469 of Modal cost excluding CPU. That leaves
 $0.237531 under the $0.40 aggregate Modal cap for delayed CPU billing.
 
-The two-lifecycle result closes the frozen bounded retention contract at the
-predeclared **9/10 confidence**:
+The two-lifecycle result satisfied the frozen bounded retention contract:
 
 > A 24 GiB CPU KV tier completely retained four approximately 8K sessions
 > under the fixed 20-request pressure workload in two independently

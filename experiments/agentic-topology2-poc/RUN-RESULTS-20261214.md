@@ -85,20 +85,17 @@ OIDC implementation can own them.
 No GPU, inference endpoint, Kubernetes mutation, or external signal broker was
 used by this phase.
 
-## Decision scores
+## Composition decisions
 
-Scores are implementation priority/fit for the stated local Topology 2 goal,
-where 10 means “reuse directly now” and 0 means “do not use.”
-
-| Candidate | Score | Reason |
-| --- | ---: | --- |
-| Agent Substrate actor JWT | 9/10 | Correct issuer of actor identity; only ingress binding and the documented stale-UID cache window remain |
-| Existing Substrate lifecycle events + reconciliation | 8/10 | Correct vocabulary and authority ownership; events alone are lossy, so read/list repair is mandatory |
-| llm-d agent identity and session affinity | 8/10 | Already routes session reuse; current examples still trust a caller header |
-| Thunder Agent admission ledger | 8/10 | Already owns saturation and working-set admission; lacks explicit release and multi-EPP durability |
-| Native automatic CPU KV offload | 8/10 | Already retained every bounded tested prefix; directed control is not yet justified |
-| llm-d-async delivery semantics | 7/10 | Strong precedent for deduplication and fencing; the complete async processor is not a low-latency lifecycle bus |
-| New universal cross-plane transport now | 3/10 | Adds a second state system before event-plus-reconciliation has failed a requirement |
+| Candidate | Decision | Basis and remaining boundary |
+| --- | --- | --- |
+| Agent Substrate actor JWT | Reuse with ingress binding | Correct issuer of actor identity; ingress binding and the documented stale-UID cache window remain. |
+| Existing Substrate lifecycle events + reconciliation | Reuse with reconciliation | Correct vocabulary and authority ownership; events are lossy, so authoritative read/list repair is mandatory. |
+| llm-d agent identity and session affinity | Reuse after authentication | Already routes session reuse; current examples still trust a caller header. |
+| Thunder Agent admission ledger | Extend | Already owns saturation and working-set admission; explicit release and multi-EPP durability remain. |
+| Native automatic CPU KV offload | Retain as feasibility evidence | Every bounded tested prefix was retained; real session-directed control remains unvalidated. |
+| llm-d-async delivery semantics | Reuse semantics only | Deduplication and fencing are relevant; the complete async processor is not a low-latency lifecycle bus. |
+| New universal cross-plane transport | Defer | A second state system is not justified before event-plus-reconciliation fails a stated requirement. |
 
 ## Remaining integration gates
 

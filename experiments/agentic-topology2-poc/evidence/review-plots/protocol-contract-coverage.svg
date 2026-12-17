@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680" role="img" aria-labelledby="title description">
 <title id="title">Topology 2 protocol contract coverage</title>
-<desc id="description">Matrix of authenticated identity, transport, and seven signal contracts. All requirements are partial or missing; none is fully integrated.</desc>
+<desc id="description">Matrix of authenticated identity, transport, and seven signal contracts. Bounded integrated evidence verifies Router-to-Substrate transport and signals one through four; the identity root and reverse-direction signals remain incomplete.</desc>
 <rect width="100%" height="100%" fill="var(--bg)"/>
 <style>:root{--bg:#fff;--fg:#172033;--muted:#596579;--grid:#d9dee8;--track:#edf0f5}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1117;--fg:#e6edf3;--muted:#9da7b5;--grid:#30363d;--track:#21262d}}
@@ -10,7 +10,7 @@ text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
 .value{font-size:13px;font-weight:650}.inverse{fill:#fff}.grid{stroke:var(--grid);stroke-width:1}
 .axis{stroke:var(--muted);stroke-width:1.25}.track{fill:var(--track)}</style>
 <text class="title" x="560.0" y="34" text-anchor="middle">Topology 2 protocol contract coverage</text>
-<text class="subtitle" x="560" y="59" text-anchor="middle">Partial = mechanism evidence without an integrated cross-plane contract.</text>
+<text class="subtitle" x="560" y="59" text-anchor="middle">Verified = demonstrated end to end in the bounded scope; partial and missing contracts remain outside it.</text>
 <text class="heading" x="42" y="94">Contract</text>
 <text class="heading" x="446" y="94">Publisher / owner</text>
 <text class="heading" x="650" y="94">Required effect</text>
@@ -27,36 +27,36 @@ text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
 <text class="label" x="120" y="169">Versioned cross-plane signal stream</text>
 <text class="label" x="446" y="169">Router + Substrate</text>
 <text class="label" x="650" y="169">Ordered advisory delivery</text>
-<rect x="974" y="152" width="88" height="27" rx="13" fill="#dc2626" opacity="0.16"/>
-<text class="value" x="1018" y="170" text-anchor="middle" fill="#dc2626">MISSING</text>
+<rect x="974" y="152" width="88" height="27" rx="13" fill="#15803d" opacity="0.16"/>
+<text class="value" x="1018" y="170" text-anchor="middle" fill="#15803d">VERIFIED</text>
 <line class="grid" x1="42" y1="202" x2="1078" y2="202"/>
 <text class="small" x="42" y="221">signal-1</text>
 <text class="label" x="120" y="221">Model wait with estimate</text>
 <text class="label" x="446" y="221">Router</text>
 <text class="label" x="650" y="221">Suspend actor on long wait</text>
-<rect x="974" y="204" width="88" height="27" rx="13" fill="#d97706" opacity="0.16"/>
-<text class="value" x="1018" y="222" text-anchor="middle" fill="#d97706">PARTIAL</text>
+<rect x="974" y="204" width="88" height="27" rx="13" fill="#15803d" opacity="0.16"/>
+<text class="value" x="1018" y="222" text-anchor="middle" fill="#15803d">VERIFIED</text>
 <line class="grid" x1="42" y1="254" x2="1078" y2="254"/>
 <text class="small" x="42" y="273">signal-2</text>
 <text class="label" x="120" y="273">Tool call started</text>
 <text class="label" x="446" y="273">Router</text>
 <text class="label" x="650" y="273">Resume actor before dispatch</text>
-<rect x="974" y="256" width="88" height="27" rx="13" fill="#d97706" opacity="0.16"/>
-<text class="value" x="1018" y="274" text-anchor="middle" fill="#d97706">PARTIAL</text>
+<rect x="974" y="256" width="88" height="27" rx="13" fill="#15803d" opacity="0.16"/>
+<text class="value" x="1018" y="274" text-anchor="middle" fill="#15803d">VERIFIED</text>
 <line class="grid" x1="42" y1="306" x2="1078" y2="306"/>
 <text class="small" x="42" y="325">signal-3</text>
 <text class="label" x="120" y="325">Turn ended with reason</text>
 <text class="label" x="446" y="325">Router</text>
 <text class="label" x="650" y="325">Keep actor or mark idle</text>
-<rect x="974" y="308" width="88" height="27" rx="13" fill="#d97706" opacity="0.16"/>
-<text class="value" x="1018" y="326" text-anchor="middle" fill="#d97706">PARTIAL</text>
+<rect x="974" y="308" width="88" height="27" rx="13" fill="#15803d" opacity="0.16"/>
+<text class="value" x="1018" y="326" text-anchor="middle" fill="#15803d">VERIFIED</text>
 <line class="grid" x1="42" y1="358" x2="1078" y2="358"/>
 <text class="small" x="42" y="377">signal-4</text>
 <text class="label" x="120" y="377">InferencePool saturation</text>
 <text class="label" x="446" y="377">Router</text>
 <text class="label" x="650" y="377">Hold resumes; size warm buffer</text>
-<rect x="974" y="360" width="88" height="27" rx="13" fill="#dc2626" opacity="0.16"/>
-<text class="value" x="1018" y="378" text-anchor="middle" fill="#dc2626">MISSING</text>
+<rect x="974" y="360" width="88" height="27" rx="13" fill="#15803d" opacity="0.16"/>
+<text class="value" x="1018" y="378" text-anchor="middle" fill="#15803d">VERIFIED</text>
 <line class="grid" x1="42" y1="410" x2="1078" y2="410"/>
 <text class="small" x="42" y="429">signal-5</text>
 <text class="label" x="120" y="429">Actor suspended</text>
@@ -80,6 +80,6 @@ text{font-family:system-ui,-apple-system,sans-serif;fill:var(--fg)}
 <text class="value" x="1018" y="534" text-anchor="middle" fill="#dc2626">MISSING</text>
 <line class="grid" x1="42" y1="570" x2="1078" y2="570"/>
 <text class="heading" x="42" y="599">Decision:</text>
-<text class="label" x="112" y="599">prioritize identity + transport before claiming any of the seven signal contracts complete.</text>
-<text class="small" x="1078" y="599" text-anchor="end">0 verified · 6 partial · 3 missing</text>
+<text class="label" x="112" y="599">signals 1–4 are verified in the bounded direction; identity root and reverse signals remain incomplete.</text>
+<text class="small" x="1078" y="599" text-anchor="end">5 verified · 3 partial · 1 missing</text>
 </svg>

@@ -63,11 +63,11 @@ def render_protocol_coverage(contract: dict[str, Any], output: Path) -> None:
         width,
         height,
         "Topology 2 protocol contract coverage",
-        "Matrix of authenticated identity, transport, and seven signal contracts. All requirements are partial or missing; none is fully integrated.",
+        "Matrix of authenticated identity, transport, and seven signal contracts. Bounded integrated evidence verifies Router-to-Substrate transport and signals one through four; the identity root and reverse-direction signals remain incomplete.",
     )
     lines.extend(
         [
-            '<text class="subtitle" x="560" y="59" text-anchor="middle">Partial = mechanism evidence without an integrated cross-plane contract.</text>',
+            '<text class="subtitle" x="560" y="59" text-anchor="middle">Verified = demonstrated end to end in the bounded scope; partial and missing contracts remain outside it.</text>',
             '<text class="heading" x="42" y="94">Contract</text>',
             '<text class="heading" x="446" y="94">Publisher / owner</text>',
             '<text class="heading" x="650" y="94">Required effect</text>',
@@ -100,7 +100,7 @@ def render_protocol_coverage(contract: dict[str, Any], output: Path) -> None:
         [
             f'<line class="grid" x1="{left}" y1="{footer_y - 24}" x2="1078" y2="{footer_y - 24}"/>',
             f'<text class="heading" x="{left}" y="{footer_y + 5}">Decision:</text>',
-            f'<text class="label" x="112" y="{footer_y + 5}">prioritize identity + transport before claiming any of the seven signal contracts complete.</text>',
+            f'<text class="label" x="112" y="{footer_y + 5}">signals 1–4 are verified in the bounded direction; identity root and reverse signals remain incomplete.</text>',
             f'<text class="small" x="1078" y="{footer_y + 5}" text-anchor="end">{counts["verified"]} verified · {counts["partial"]} partial · {counts["missing"]} missing</text>',
         ]
     )
